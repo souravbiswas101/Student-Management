@@ -48,7 +48,11 @@ Future<void> main() async {
     // Always the built-in server (an address saved by older versions'
     // debug screen is forgotten).
     await store.remove(ApiConfig.storeKey);
-    final client = ApiClient(baseUrl: ApiConfig.defaultBaseUrl);
+    // normalize(): an API_URL without the trailing /api (e.g. the bare
+    // Render address) still works.
+    final client = ApiClient(
+      baseUrl: ApiConfig.normalize(ApiConfig.defaultBaseUrl),
+    );
     log.info('Config', 'Server address: ${client.baseUrl}');
 
     try {

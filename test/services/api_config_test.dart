@@ -17,4 +17,18 @@ void main() {
       'https://edutrack.example.com/api',
     );
   });
+
+  test('a server address without /api still reaches the API', () {
+    for (final url in [
+      'https://student-management-sg9w.onrender.com',
+      'https://student-management-sg9w.onrender.com/',
+      'https://student-management-sg9w.onrender.com/api',
+      'https://student-management-sg9w.onrender.com/api/',
+    ]) {
+      expect(
+        ApiConfig.normalize(url),
+        'https://student-management-sg9w.onrender.com/api',
+      );
+    }
+  });
 }
