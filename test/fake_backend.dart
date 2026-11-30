@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:student_management_app/core/services/api_client.dart';
+import 'package:student_management_app/core/services/login_service.dart';
 
 import 'fixtures.dart';
 
@@ -14,8 +15,9 @@ class _Account {
   bool active = true;
 }
 
-/// A tiny stand-in for the Node backend: login with role check, JWT-like
-/// tokens, read-only lists. Good enough to test the app's HTTP side.
+/// A tiny stand-in for the Node backend plus Firebase login ([login]):
+/// sign-in, role check in /auth/session, read-only lists. Good enough to
+/// test the app's HTTP side.
 class FakeBackend {
   FakeBackend() {
     _add('usr-admin', 'Main Admin', 'admin@psy.edu', 'admin', 'secret1');
@@ -42,6 +44,9 @@ class FakeBackend {
   final requests = <http.Request>[];
   bool offline = false;
   int _next = 0;
+
+  /// The phone's Firebase login, talking to this fake.
+  late final FakeLogin login = FakeLogin(this);
 
   ApiClient client() =>
       ApiClient(baseUrl: 'http://test/api', httpClient: MockClient(_handle));
@@ -94,18 +99,8 @@ class FakeBackend {
         ],
       });
     }
-    if (req.method == 'POST' && path == '/auth/login') {
-      final acc = _accounts[(body['email'] as String).toLowerCase()];
-      if (acc == null || acc.password != body['password']) {
-        return _error(401, 'Wrong email or password.');
-      }
-      if (acc.user['role'] != body['role']) {
-        return _error(403, 'This is not a ${body['role']} account.');
-      }
-      if (!acc.active) return _error(403, 'Your access is disabled.');
-      final token = 'jwt-${_next++}';
-      _tokens[token] = acc.user['email'] as String;
-      return _json({'token': token, 'user': acc.user});
+    if (req.method == 'POST' && path == '/auth/migrate') {
+      return _error(401, 'Wrong email or password.');
     }
 
     // Everything else needs a valid token.
@@ -115,6 +110,13 @@ class FakeBackend {
     if (acc == null) return _error(401, 'Please log in.');
     if (!acc.active) {
       return _error(401, 'Your access is disabled. Please contact the admin.');
+    }
+
+    if (req.method == 'POST' && path == '/auth/session') {
+      if (acc.user['role'] != body['role']) {
+        return _error(403, 'This is not a ${body['role']} account.');
+      }
+      return _json({'user': acc.user});
     }
 
     if (req.method == 'GET') {
@@ -139,4 +141,40 @@ class FakeBackend {
     }
     return _error(404, 'Not found.');
   }
+}
+
+/// Stand-in for Firebase sign-in: issues tokens the [FakeBackend] accepts.
+class FakeLogin implements LoginService {
+  FakeLogin(this._server);
+
+  final FakeBackend _server;
+  String? token;
+
+  @override
+  bool get hasSession => token != null;
+
+  @override
+  Future<void> signIn(String email, String password) async {
+    final acc = _server._accounts[email.trim().toLowerCase()];
+    if (acc == null || acc.password != password) {
+      throw const LoginException(
+        'invalid-credential',
+        'Wrong email or password.',
+      );
+    }
+    if (!acc.active) {
+      throw const LoginException('user-disabled', 'Your access is disabled.');
+    }
+    token = 'fb-${_server._next++}';
+    _server._tokens[token!] = acc.user['email'] as String;
+  }
+
+  @override
+  Future<String?> idToken() async => token;
+
+  @override
+  Future<void> signOut() async => token = null;
+
+  @override
+  Future<void> changePassword(String current, String next) async {}
 }

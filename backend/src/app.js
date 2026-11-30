@@ -1,14 +1,15 @@
 const express = require('express');
 const cors = require('cors');
-const { authenticate, requireRole } = require('./auth');
+const { authenticate, requireRole, accounts } = require('./auth');
 const { convertFile } = require('./importers');
 const { bad } = require('./errors');
 const { HttpError } = require('./errors');
 const { tx } = require('./db');
 
 /**
- * Builds the API. Every route below /api (except /api/auth/*) needs a JWT,
- * and only sees data of the logged-in user's department.
+ * Builds the API. Every route below /api (except /api/auth/*) needs a
+ * Firebase ID token, and only sees data of the logged-in user's department.
+ * config.firebase verifies tokens and manages logins (see firebase.js).
  *
  *   admin   → full CRUD on syllabus, teachers, routine, exams, accounts
  *   teacher → read only
@@ -34,7 +35,7 @@ function createApp(db, config) {
   }
   app.use(express.json({ limit: '25mb' })); // files come in as base64
 
-  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.get('/api/health', (_req, res) => res.json({ ok: true, storage: config.storage ?? 'local' }));
 
   // When API_KEY is set, every other request must send it as "X-API-Key".
   if (config.apiKey) {
@@ -46,14 +47,15 @@ function createApp(db, config) {
   app.use('/api/auth', require('./routes/auth')(db, config));
 
   const api = express.Router();
-  api.use(authenticate(db, config));
-  api.use('/users', require('./routes/users')(db));
-  api.use('/teachers', require('./routes/teachers')(db));
+  const acc = accounts(db, config.firebase);
+  api.use(authenticate(db, config.firebase));
+  api.use('/users', require('./routes/users')(db, acc));
+  api.use('/teachers', require('./routes/teachers')(db, acc));
   api.use('/courses', require('./routes/courses')(db));
   api.use('/schedules', require('./routes/routine')(db));
   api.use('/exams', require('./routes/exams')(db));
   api.use('/search', require('./routes/search')(db));
-  api.use('/departments', require('./routes/departments')(db));
+  api.use('/departments', require('./routes/departments')(db, acc));
 
   /**
    * Admin: read any file (CSV, Excel, Word, PDF, text, JSON) and turn it
@@ -72,13 +74,18 @@ function createApp(db, config) {
   });
 
   // Admin: wipe the department's teachers, routine and exams (syllabus stays).
-  api.post('/admin/erase', requireRole('admin'), (req, res) => {
+  api.post('/admin/erase', requireRole('admin'), async (req, res) => {
     const dept = req.user.department_id;
+    const logins = db
+      .prepare("SELECT firebase_uid FROM users WHERE department_id = ? AND role = 'teacher'")
+      .all(dept)
+      .map((u) => u.firebase_uid);
     tx(db, () => {
       db.prepare('DELETE FROM exams WHERE department_id = ?').run(dept);
       db.prepare('DELETE FROM schedules WHERE department_id = ?').run(dept);
       db.prepare('DELETE FROM teachers WHERE department_id = ?').run(dept);
     });
+    await acc.deleteLogins(logins);
     res.json({ ok: true });
   });
 

@@ -5,26 +5,31 @@ import 'package:material_ui/material_ui.dart';
 import '../core/errors/app_exception.dart';
 import '../core/services/api_client.dart';
 import '../core/services/key_value_store.dart';
+import '../core/services/login_service.dart';
 import '../data/models/app_user.dart';
 import '../data/models/department.dart';
 import '../data/models/user_role.dart';
 import '../data/services/edutrack_api.dart';
 
-/// Who is logged in. Keeps the JWT on the phone, and logs the user out
-/// as soon as the server says the token is no longer valid (Admin turned
-/// access off, deleted the account, or changed the password).
+/// Who is logged in. The login itself is Firebase Authentication
+/// ([LoginService]); the EduTrack server gives the role and department.
+/// Logs the user out as soon as the server says the login is no longer
+/// valid (Admin turned access off, deleted the account, or changed the
+/// password).
 class AuthProvider extends ChangeNotifier {
-  AuthProvider({required this.store, required this.api}) {
+  AuthProvider({required this.store, required this.api, required this.login}) {
     client.onUnauthorized = _onUnauthorized;
   }
 
-  static const _tokenKey = 'session.token';
+  /// Old (JWT) installs kept a token here; removed on start.
+  static const _oldTokenKey = 'session.token';
   static const _userKey = 'session.user';
   static const _deptKey = 'login.department';
   static const _actingKey = 'session.actingDepartment';
 
   final KeyValueStore store;
   final EduTrackApi api;
+  final LoginService login;
 
   ApiClient get client => api.client;
 
@@ -100,10 +105,14 @@ class AuthProvider extends ChangeNotifier {
   /// department list and refresh the user. If the server can't be reached
   /// a saved login still works offline.
   Future<void> init() async {
-    final token = store.getString(_tokenKey);
+    await store.remove(_oldTokenKey);
     final saved = store.getString(_userKey);
-    if (token != null && saved != null) {
-      client.token = token;
+    if (saved != null && !login.hasSession) {
+      // Saved from before Firebase, or signed out: log in again.
+      await store.remove(_userKey);
+      await store.remove(_actingKey);
+    } else if (saved != null) {
+      client.tokenProvider = login.idToken;
       _user = AppUser.fromMap(jsonDecode(saved) as Map<String, dynamic>);
       final acting = store.getString(_actingKey);
       if (acting != null && _user!.isSuper) {
@@ -157,19 +166,26 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<AppUser> login({
+  /// Firebase sign-in, then the server checks role + department.
+  /// An account made before Firebase is moved over on its first login.
+  Future<AppUser> signIn({
     required String email,
     required String password,
     required UserRole role,
   }) async {
-    final session = await api.login(
-      email: email,
-      password: password,
-      role: role,
-      departmentId: _selected?.id,
-    );
-    await _start(session);
-    return session.user;
+    try {
+      await login.signIn(email, password);
+    } on LoginException catch (e) {
+      if (!e.maybeOldAccount) rethrow;
+      try {
+        await api.migrate(email, password);
+      } on ApiException catch (m) {
+        if (m.statusCode == 401) throw e; // really a wrong email/password
+        rethrow;
+      }
+      await login.signIn(email, password);
+    }
+    return _openSession(role: role, departmentId: _selected?.id);
   }
 
   Future<AppUser> registerStudent({
@@ -178,14 +194,14 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     required int departmentId,
   }) async {
-    final session = await api.registerStudent(
+    await api.registerStudent(
       name: name,
       email: email,
       password: password,
       departmentId: departmentId,
     );
-    await _start(session);
-    return session.user;
+    await login.signIn(email, password);
+    return _openSession(role: UserRole.student, departmentId: departmentId);
   }
 
   /// First-time setup: creates the university's main admin and logs in.
@@ -195,42 +211,65 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     required int departmentId,
   }) async {
-    final session = await api.setupAdmin(
+    await api.setupAdmin(
       name: name,
       email: email,
       password: password,
       departmentId: departmentId,
     );
-    await _start(session);
+    await login.signIn(email, password);
+    await _openSession(role: UserRole.admin, departmentId: departmentId);
     await refreshStatus();
   }
 
-  Future<void> changePassword(String current, String next) async {
-    await _start(await api.changePassword(current, next));
-  }
+  /// Through Firebase: checks the current password first.
+  Future<void> changePassword(String current, String next) =>
+      login.changePassword(current, next);
 
   Future<void> logout() async {
+    // End the Firebase login first, so nothing can use it meanwhile.
+    final signOut = login.signOut();
     _user = null;
     _acting = null;
-    client.token = null;
+    client.tokenProvider = null;
     client.departmentOverride = null;
-    await store.remove(_tokenKey);
     await store.remove(_userKey);
     await store.remove(_actingKey);
     notifyListeners();
+    try {
+      await signOut;
+    } catch (_) {
+      // Signed out locally anyway.
+    }
   }
 
-  Future<void> _start(AuthSession session) async {
-    if (session.user.id != _user?.id) {
+  /// After Firebase sign-in: the server confirms role + department.
+  /// If it refuses, the Firebase login is ended again.
+  Future<AppUser> _openSession({
+    required UserRole role,
+    int? departmentId,
+  }) async {
+    final provider = login.idToken;
+    client.tokenProvider = provider;
+    final AppUser user;
+    try {
+      user = await api.session(role: role, departmentId: departmentId);
+    } catch (_) {
+      if (identical(client.tokenProvider, provider)) {
+        client.tokenProvider = null;
+      }
+      await login.signOut();
+      rethrow;
+    }
+    if (user.id != _user?.id) {
       _acting = null;
       client.departmentOverride = null;
       await store.remove(_actingKey);
     }
-    final home = session.user.department;
-    if (home != null && !session.user.isSuper) await selectDepartment(home);
-    client.token = session.token;
-    await store.setString(_tokenKey, session.token);
-    await _saveUser(session.user);
+    final home = user.department;
+    if (home != null && !user.isSuper) await selectDepartment(home);
+    await _saveUser(user);
+    return user;
   }
 
   Future<void> _saveUser(AppUser user) async {

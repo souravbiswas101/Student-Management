@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:student_management_app/core/errors/app_exception.dart';
 import 'package:student_management_app/core/services/key_value_store.dart';
+import 'package:student_management_app/core/services/login_service.dart';
 import 'package:student_management_app/data/models/course.dart';
 import 'package:student_management_app/data/models/user_role.dart';
 import 'package:student_management_app/data/repositories/api_repository.dart';
@@ -24,44 +25,50 @@ void main() {
   setUp(() {
     server = FakeBackend();
     store = MemoryStore();
-    auth = AuthProvider(store: store, api: EduTrackApi(server.client()));
+    auth = AuthProvider(
+      store: store,
+      api: EduTrackApi(server.client()),
+      login: server.login,
+    );
   });
 
-  group('AuthProvider (JWT)', () {
-    test('login stores the token and sends it as Bearer', () async {
-      await auth.login(
+  group('AuthProvider (Firebase login)', () {
+    test('login sends the Firebase ID token as Bearer', () async {
+      await auth.signIn(
         email: 'rahima@psy.edu',
         password: 'teach123',
         role: UserRole.teacher,
       );
       expect(auth.currentUser!.role, UserRole.teacher);
       expect(auth.currentUser!.department!.code, 'PSY');
-      expect(store.getString('session.token'), startsWith('jwt-'));
+      expect(server.login.token, startsWith('fb-'));
 
       await auth.api.me();
       expect(
         server.requests.last.headers['Authorization'],
-        'Bearer ${store.getString('session.token')}',
+        'Bearer ${server.login.token}',
       );
     });
 
     test('server errors come through as readable messages', () async {
       await expectLater(
-        auth.login(
+        auth.signIn(
           email: 'rahima@psy.edu',
           password: 'x',
           role: UserRole.teacher,
         ),
         throwsA(
-          isA<ApiException>().having(
+          isA<LoginException>().having(
             (e) => e.message,
             'message',
             'Wrong email or password.',
           ),
         ),
       );
+      // Firebase said no, so the app asked the server to move an old account.
+      expect(server.requests.last.url.path, '/api/auth/migrate');
       await expectLater(
-        auth.login(
+        auth.signIn(
           email: 'rahima@psy.edu',
           password: 'teach123',
           role: UserRole.admin,
@@ -69,10 +76,12 @@ void main() {
         throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 403)),
       );
       expect(auth.isLoggedIn, isFalse);
+      // Wrong role: the Firebase login is ended again.
+      expect(server.login.hasSession, isFalse);
     });
 
     test('session survives a restart, even offline', () async {
-      await auth.login(
+      await auth.signIn(
         email: 'sadia@psy.edu',
         password: 'study12',
         role: UserRole.student,
@@ -81,6 +90,7 @@ void main() {
       final again = AuthProvider(
         store: store,
         api: EduTrackApi(server.client()),
+        login: server.login,
       );
       await again.init();
       expect(again.currentUser!.email, 'sadia@psy.edu');
@@ -88,7 +98,7 @@ void main() {
     });
 
     test('revoked access logs the user out on the next request', () async {
-      await auth.login(
+      await auth.signIn(
         email: 'rahima@psy.edu',
         password: 'teach123',
         role: UserRole.teacher,
@@ -97,13 +107,13 @@ void main() {
       await expectLater(auth.api.me(), throwsA(isA<ApiException>()));
       expect(auth.isLoggedIn, isFalse);
       expect(auth.takeKickedOutMessage(), contains('disabled'));
-      expect(store.getString('session.token'), isNull);
+      expect(server.login.hasSession, isFalse);
     });
   });
 
   group('ApiRepository', () {
     test('uses the offline copy when the server cannot be reached', () async {
-      await auth.login(
+      await auth.signIn(
         email: 'sadia@psy.edu',
         password: 'study12',
         role: UserRole.student,
@@ -125,7 +135,7 @@ void main() {
     });
 
     test('students cannot write (403 from server)', () async {
-      await auth.login(
+      await auth.signIn(
         email: 'sadia@psy.edu',
         password: 'study12',
         role: UserRole.student,
@@ -158,7 +168,7 @@ void main() {
     );
     addTearDown(sync.dispose);
 
-    await auth.login(
+    await auth.signIn(
       email: 'admin@psy.edu',
       password: 'secret1',
       role: UserRole.admin,

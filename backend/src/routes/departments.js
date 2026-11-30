@@ -1,8 +1,8 @@
 const express = require('express');
-const { hashPassword, requireSuper } = require('../auth');
+const { requireSuper } = require('../auth');
 const { tx } = require('../db');
 const { bad, conflict, notFound } = require('../errors');
-const { newId, toUser, toDepartment, str, isEmail, requireFields, parseCsv } = require('../model');
+const { toUser, toDepartment, str, isEmail, requireFields, parseCsv } = require('../model');
 
 /**
  * Main admin only: the university's departments.
@@ -15,7 +15,7 @@ const { newId, toUser, toDepartment, str, isEmail, requireFields, parseCsv } = r
  *   GET    /departments/:id/admins
  *   POST   /departments/:id/admins   { name, email, password } — the department's admin
  */
-module.exports = function departmentRoutes(db) {
+module.exports = function departmentRoutes(db, acc) {
   const r = express.Router();
   r.use(requireSuper);
 
@@ -128,7 +128,7 @@ module.exports = function departmentRoutes(db) {
     res.json(rows.map((u) => toUser(u)));
   });
 
-  r.post('/:id/admins', (req, res) => {
+  r.post('/:id/admins', async (req, res) => {
     const d = find(req.params.id);
     requireFields(req.body, [['name', 'Name'], ['email', 'Email'], ['password', 'Password']]);
     if (!isEmail(str(req.body.email))) throw bad('Enter a valid email.');
@@ -136,11 +136,13 @@ module.exports = function departmentRoutes(db) {
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(str(req.body.email))) {
       throw conflict('This email is already registered.');
     }
-    const id = newId('usr');
-    db.prepare(
-      `INSERT INTO users (id, department_id, name, email, password_hash, role)
-       VALUES (?, ?, ?, ?, ?, 'admin')`,
-    ).run(id, d.id, str(req.body.name), str(req.body.email), hashPassword(req.body.password));
+    const id = await acc.createAccount({
+      departmentId: d.id,
+      name: str(req.body.name),
+      email: str(req.body.email),
+      password: String(req.body.password),
+      role: 'admin',
+    });
     res.status(201).json(toUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
   });
 

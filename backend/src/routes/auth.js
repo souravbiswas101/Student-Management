@@ -1,21 +1,25 @@
 const express = require('express');
-const { hashPassword, checkPassword, signToken, authenticate, ROLES } = require('../auth');
+const { checkPassword, authenticate, accounts, ROLES } = require('../auth');
 const { bad, conflict, HttpError } = require('../errors');
-const { newId, toUser, toDepartment, str, isEmail, requireFields } = require('../model');
+const { toUser, toDepartment, str, isEmail, requireFields } = require('../model');
 
 /**
- * Public:  GET /status, GET /departments, POST /setup (main admin, once), POST /login, POST /register
- * Logged in: GET /me, POST /change-password
+ * Logging in happens in the app with Firebase Authentication; the app then
+ * sends the Firebase ID token as "Authorization: Bearer <token>".
+ *
+ * Public:  GET /status, GET /departments,
+ *          POST /setup (main admin, once), POST /register (student),
+ *          POST /migrate (moves a pre-Firebase account to Firebase)
+ * Logged in: POST /session (checks role + department after login), GET /me
  */
 module.exports = function authRoutes(db, config) {
   const r = express.Router();
+  const acc = accounts(db, config.firebase);
   const getDept = db.prepare('SELECT * FROM departments WHERE id = ?');
   const byEmail = db.prepare('SELECT * FROM users WHERE email = ?');
+  const byId = db.prepare('SELECT * FROM users WHERE id = ?');
 
-  const session = (user) => ({
-    token: signToken(user, config),
-    user: toUser(user, getDept.get(user.department_id)),
-  });
+  const userOut = (user) => ({ user: toUser(user, getDept.get(user.department_id)) });
 
   function validateAccount(body) {
     requireFields(body, [['name', 'Name'], ['email', 'Email'], ['password', 'Password']]);
@@ -53,72 +57,79 @@ module.exports = function authRoutes(db, config) {
   });
 
   // First-time setup: the university's main admin (only while no admin exists).
-  // Department admins are added later by the main admin.
-  r.post('/setup', (req, res) => {
+  // Department admins are added later by the main admin. The app signs in
+  // with Firebase afterwards.
+  r.post('/setup', async (req, res) => {
     validateAccount(req.body);
     if (anyAdmin()) throw conflict('EduTrack is already set up. Please log in.');
     const dept = findDepartment(req.body);
-    if (byEmail.get(str(req.body.email))) throw conflict('This email is already registered.');
-    const id = newId('usr');
-    db.prepare(
-      `INSERT INTO users (id, department_id, name, email, password_hash, role, is_super)
-       VALUES (?, ?, ?, ?, ?, 'admin', 1)`,
-    ).run(id, dept.id, str(req.body.name), str(req.body.email), hashPassword(req.body.password));
-    res.status(201).json(session(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
+    const email = str(req.body.email);
+    if (byEmail.get(email)) throw conflict('This email is already registered.');
+    const id = await acc.createAccount({
+      departmentId: dept.id,
+      name: str(req.body.name),
+      email,
+      password: String(req.body.password),
+      role: 'admin',
+      isSuper: true,
+    });
+    res.status(201).json(userOut(byId.get(id)));
   });
 
   // Students create their own account; Admin can turn it off later.
-  r.post('/register', (req, res) => {
+  r.post('/register', async (req, res) => {
     validateAccount(req.body);
     const dept = findDepartment(req.body);
-    if (byEmail.get(str(req.body.email))) throw conflict('This email is already registered.');
-    const id = newId('usr');
-    db.prepare(
-      `INSERT INTO users (id, department_id, name, email, password_hash, role)
-       VALUES (?, ?, ?, ?, ?, 'student')`,
-    ).run(id, dept.id, str(req.body.name), str(req.body.email), hashPassword(req.body.password));
-    res.status(201).json(session(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
+    const email = str(req.body.email);
+    if (byEmail.get(email)) throw conflict('This email is already registered.');
+    const id = await acc.createAccount({
+      departmentId: dept.id,
+      name: str(req.body.name),
+      email,
+      password: String(req.body.password),
+      role: 'student',
+    });
+    res.status(201).json(userOut(byId.get(id)));
   });
 
-  r.post('/login', (req, res) => {
-    const email = str(req.body.email);
+  // Accounts made before Firebase: when Firebase says "no such login", the
+  // app sends the email + password here once. If they match the old
+  // password, a Firebase login with the same password is created.
+  r.post('/migrate', async (req, res) => {
+    const user = byEmail.get(str(req.body.email));
     const password = String(req.body.password ?? '');
-    const role = str(req.body.role);
-    const user = email ? byEmail.get(email) : null;
-    if (!user || !checkPassword(password, user.password_hash)) {
+    if (!user || user.firebase_uid || !checkPassword(password, user.password_hash)) {
       throw new HttpError(401, 'Wrong email or password.');
     }
+    const login = await acc.createLogin({
+      email: user.email,
+      password,
+      name: user.name,
+      isActive: !!user.is_active,
+    });
+    db.prepare("UPDATE users SET firebase_uid = ?, password_hash = '' WHERE id = ?").run(login.uid, user.id);
+    res.json({ ok: true });
+  });
+
+  // Called right after a Firebase login: is this the right role and
+  // department? (The main admin may log in from any department.)
+  r.post('/session', authenticate(db, config.firebase), (req, res) => {
+    const user = req.user;
+    const role = str(req.body.role);
     if (role && ROLES.includes(role) && user.role !== role) {
       const label = role[0].toUpperCase() + role.slice(1);
       throw new HttpError(403, `This is not a ${label} account.`);
     }
-    if (!user.is_active) {
-      throw new HttpError(403, 'Your access is disabled. Please contact the admin.');
-    }
-    // Logging in "from" a department: the account must belong to it
-    // (the main admin may log in from any department).
     const deptId = Number(req.body.departmentId);
     if (deptId && !user.is_super && user.department_id !== deptId) {
       const home = getDept.get(user.department_id);
       throw new HttpError(403, `This account belongs to ${home ? home.name : 'another department'}. Choose that department and try again.`);
     }
-    res.json(session(user));
+    res.json(userOut(user));
   });
 
-  r.get('/me', authenticate(db, config), (req, res) => {
+  r.get('/me', authenticate(db, config.firebase), (req, res) => {
     res.json(toUser(req.user, getDept.get(req.user.department_id)));
-  });
-
-  r.post('/change-password', authenticate(db, config), (req, res) => {
-    const { currentPassword, newPassword } = req.body;
-    if (!checkPassword(String(currentPassword ?? ''), req.user.password_hash)) {
-      throw bad('Current password is wrong.');
-    }
-    if (String(newPassword ?? '').length < 6) throw bad('Password must be at least 6 characters.');
-    db.prepare(
-      'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?',
-    ).run(hashPassword(newPassword), req.user.id);
-    res.json(session(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)));
   });
 
   return r;

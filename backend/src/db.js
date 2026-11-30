@@ -79,11 +79,23 @@ CREATE INDEX IF NOT EXISTS idx_exams_dept ON exams(department_id);
 CREATE INDEX IF NOT EXISTS idx_teachers_dept ON teachers(department_id);
 `;
 
+/** A local SQLite file (or ':memory:'). */
 function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA journal_mode = WAL;');
+  return initDb(db);
+}
+
+/** The permanent hosted database on Turso (see turso.js). */
+function openTurso(url, authToken) {
+  const { TursoDatabase } = require('./turso');
+  return initDb(new TursoDatabase(url, authToken));
+}
+
+/** Creates missing tables and upgrades old ones. Safe to run every start. */
+function initDb(db) {
   db.exec(SCHEMA);
   migrate(db);
   return db;
@@ -94,12 +106,22 @@ function openDb(file) {
  * - users.is_super: the university-wide "main admin" who adds departments
  *   and their admins. If none exists yet, the first admin ever created
  *   becomes the main admin.
+ * - users.firebase_uid / tokens_valid_after: login moved to Firebase Auth.
  */
 function migrate(db) {
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('is_super')) {
     db.exec('ALTER TABLE users ADD COLUMN is_super INTEGER NOT NULL DEFAULT 0');
   }
+  // Firebase Authentication: the linked Firebase login, and the time
+  // before which sessions no longer count (password changed / access off).
+  if (!cols.includes('firebase_uid')) {
+    db.exec('ALTER TABLE users ADD COLUMN firebase_uid TEXT');
+  }
+  if (!cols.includes('tokens_valid_after')) {
+    db.exec('ALTER TABLE users ADD COLUMN tokens_valid_after INTEGER NOT NULL DEFAULT 0');
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_firebase_uid ON users(firebase_uid)');
   const hasSuper = db.prepare('SELECT 1 FROM users WHERE is_super = 1').get();
   if (!hasSuper) {
     db.prepare(
@@ -136,16 +158,23 @@ function seedDepartments(db, dir = path.join(__dirname, '..', 'seed', 'departmen
         'INSERT OR IGNORE INTO departments (code, name, faculty) VALUES (?, ?, ?)',
       ).run(data.code, data.name, data.faculty ?? '');
       const { id } = db.prepare('SELECT id FROM departments WHERE code = ?').get(data.code);
+      // Only add the courses that are missing (one query instead of one per
+      // course — matters on Turso, where each query is a network call).
+      const have = new Set(
+        db.prepare('SELECT code FROM courses WHERE department_id = ?').all(id)
+          .map((r) => r.code.toUpperCase()),
+      );
       const insert = db.prepare(
         `INSERT OR IGNORE INTO courses
            (department_id, code, title, credit, marks, semester, description)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const c of data.courses ?? []) {
+        if (have.has(String(c.code).toUpperCase())) continue;
         insert.run(id, c.code, c.title, c.credit, c.marks ?? 100, c.semester, c.description ?? '');
       }
     });
   }
 }
 
-module.exports = { openDb, tx, seedDepartments };
+module.exports = { openDb, openTurso, initDb, tx, seedDepartments };

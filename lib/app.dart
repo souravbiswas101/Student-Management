@@ -17,6 +17,7 @@ import 'providers/data_sync.dart';
 import 'providers/exam_provider.dart';
 import 'providers/reminder_provider.dart';
 import 'providers/schedule_provider.dart';
+import 'core/services/login_service.dart';
 import 'providers/syllabus_provider.dart';
 import 'providers/teacher_provider.dart';
 import 'providers/user_provider.dart';
@@ -30,12 +31,14 @@ class EduTrackApp extends StatelessWidget {
     required this.api,
     required this.repositories,
     required this.notifications,
+    required this.login,
   });
 
   final KeyValueStore store;
   final EduTrackApi api;
   final AppRepositories repositories;
   final NotificationService notifications;
+  final LoginService login;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +60,7 @@ class EduTrackApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(create: (_) => ExamProvider(repositories.exams)),
         ChangeNotifierProvider(
-          create: (_) => AuthProvider(store: store, api: api),
+          create: (_) => AuthProvider(store: store, api: api, login: login),
         ),
         ChangeNotifierProvider(
           lazy: false,

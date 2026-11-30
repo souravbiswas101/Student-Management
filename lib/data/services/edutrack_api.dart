@@ -6,19 +6,6 @@ import '../models/department.dart';
 import '../models/teacher.dart';
 import '../models/user_role.dart';
 
-/// A successful login: the JWT and who it belongs to.
-class AuthSession {
-  const AuthSession({required this.token, required this.user});
-
-  final String token;
-  final AppUser user;
-
-  factory AuthSession.fromMap(Map<String, dynamic> map) => AuthSession(
-    token: map['token'] as String,
-    user: AppUser.fromMap(map['user'] as Map<String, dynamic>),
-  );
-}
-
 class ServerStatus {
   const ServerStatus({required this.departments, this.needsSetup = false});
 
@@ -74,27 +61,13 @@ class EduTrackApi {
     );
   }
 
-  Future<AuthSession> login({
-    required String email,
-    required String password,
-    required UserRole role,
-    int? departmentId,
-  }) async => AuthSession.fromMap(
-    await client.post('/auth/login', {
-      'email': email.trim(),
-      'password': password,
-      'role': role.name,
-      'departmentId': ?departmentId,
-    }),
-  );
-
-  /// Students create their own account.
-  Future<AuthSession> registerStudent({
+  /// Students create their own account (the app then signs in).
+  Future<AppUser> registerStudent({
     required String name,
     required String email,
     required String password,
     required int departmentId,
-  }) async => AuthSession.fromMap(
+  }) async => _userOf(
     await client.post('/auth/register', {
       'name': name.trim(),
       'email': email.trim(),
@@ -103,13 +76,13 @@ class EduTrackApi {
     }),
   );
 
-  /// First-time setup: the university's main admin.
-  Future<AuthSession> setupAdmin({
+  /// First-time setup: the university's main admin (the app then signs in).
+  Future<AppUser> setupAdmin({
     required String name,
     required String email,
     required String password,
     required int departmentId,
-  }) async => AuthSession.fromMap(
+  }) async => _userOf(
     await client.post('/auth/setup', {
       'name': name.trim(),
       'email': email.trim(),
@@ -118,16 +91,28 @@ class EduTrackApi {
     }),
   );
 
+  /// Right after signing in: checks the chosen role and department, and
+  /// returns the EduTrack account.
+  Future<AppUser> session({required UserRole role, int? departmentId}) async =>
+      _userOf(
+        await client.post('/auth/session', {
+          'role': role.name,
+          'departmentId': ?departmentId,
+        }),
+      );
+
+  /// Moves an account made before the switch to Firebase (same password).
+  Future<void> migrate(String email, String password) => client.post(
+    '/auth/migrate',
+    {'email': email.trim(), 'password': password},
+  );
+
   Future<AppUser> me() async =>
       AppUser.fromMap(await client.get('/auth/me') as Map<String, dynamic>);
 
-  Future<AuthSession> changePassword(String current, String next) async =>
-      AuthSession.fromMap(
-        await client.post('/auth/change-password', {
-          'currentPassword': current,
-          'newPassword': next,
-        }),
-      );
+  static AppUser _userOf(dynamic body) => AppUser.fromMap(
+    (body as Map<String, dynamic>)['user'] as Map<String, dynamic>,
+  );
 
   // ---------- Admin ----------
 

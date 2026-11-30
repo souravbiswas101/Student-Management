@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
@@ -8,6 +9,7 @@ import 'core/constants/api_config.dart';
 import 'core/services/api_client.dart';
 import 'core/services/debug_log.dart';
 import 'core/services/key_value_store.dart';
+import 'core/services/login_service.dart';
 import 'core/services/notification_service.dart';
 import 'data/repositories/app_repositories.dart';
 import 'data/services/edutrack_api.dart';
@@ -36,8 +38,9 @@ Future<void> main() async {
       if (message != null) log.info('print', message);
     };
 
-    // Data lives on the EduTrack server (see backend/). The phone only
-    // keeps the login token and an offline copy of the lists.
+    // Login is Firebase Authentication; data lives on the EduTrack server
+    // (see backend/). The phone keeps the Firebase login and an offline
+    // copy of the lists.
     final store = await SharedPrefsStore.create();
     log.attach(store);
     log.info('App', '──── App started ────');
@@ -46,6 +49,12 @@ Future<void> main() async {
       baseUrl: store.getString(ApiConfig.storeKey) ?? ApiConfig.defaultBaseUrl,
     );
     log.info('Config', 'Server address: ${client.baseUrl}');
+
+    try {
+      await Firebase.initializeApp(options: FirebaseConfig.options);
+    } catch (e, st) {
+      log.error('Firebase', 'Init failed: $e\n${_stack(st)}');
+    }
 
     final notifications = LocalNotificationService();
     try {
@@ -60,6 +69,7 @@ Future<void> main() async {
         api: EduTrackApi(client),
         repositories: AppRepositories.api(client, cache: store),
         notifications: notifications,
+        login: FirebaseLoginService(),
       ),
     );
   }, (error, stack) => log.error('Crash', '$error\n${_stack(stack)}'));

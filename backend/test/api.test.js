@@ -1,22 +1,45 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { openDb, seedDepartments } = require('../src/db');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { openDb, openTurso, seedDepartments } = require('../src/db');
 const { createApp } = require('../src/app');
+const { fakeFirebase } = require('./fake-firebase');
+
+const firebase = fakeFirebase();
 
 let server;
 let base;
+let fakeTurso;
+let db;
+
+/** TEST_TURSO=1 runs every test against the Turso adapter (fake server). */
+async function openTestDb() {
+  if (!process.env.TEST_TURSO) return openDb(':memory:');
+  fakeTurso = spawn(process.execPath, [path.join(__dirname, 'fake-turso.js')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const url = await new Promise((resolve) => {
+    fakeTurso.stdout.on('data', (d) => {
+      const m = /READY (\S+)/.exec(String(d));
+      if (m) resolve(m[1]);
+    });
+  });
+  return openTurso(url, 'test-token');
+}
 
 before(async () => {
-  const db = openDb(':memory:');
+  db = await openTestDb();
   seedDepartments(db);
-  const app = createApp(db, { jwtSecret: 'test-secret', jwtExpiresIn: '1h' });
+  const app = createApp(db, { firebase });
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', resolve);
   });
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
 
-after(() => server.close());
+after(() => {
+  server.close();
+  fakeTurso?.kill();
+});
 
 async function call(method, path, { token, body, dept } = {}) {
   const res = await fetch(base + path, {
@@ -30,6 +53,17 @@ async function call(method, path, { token, body, dept } = {}) {
   });
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+
+/**
+ * What the app does to log in: Firebase sign-in, then POST /auth/session
+ * with the chosen role / department. Returns { status, body: { user, token } }.
+ */
+async function login({ email, password, role, departmentId }) {
+  const fb = firebase.signIn(email, password);
+  if (fb.error) return { status: fb.error === 'user-disabled' ? 403 : 401, body: { error: fb.error } };
+  const r = await call('POST', '/auth/session', { token: fb.token, body: { role, departmentId } });
+  return { status: r.status, body: { ...r.body, token: fb.token } };
 }
 
 const state = {};
@@ -50,8 +84,9 @@ test('setup creates the first admin once', async () => {
   assert.equal(r.status, 201);
   assert.equal(r.body.user.role, 'admin');
   assert.equal(r.body.user.isSuper, true);
-  assert.ok(r.body.token);
-  state.admin = r.body.token;
+  assert.equal(firebase.users.size, 1);
+  state.admin = (await login({ email: 'admin@psy.edu', password: 'secret1' })).body.token;
+  assert.ok(state.admin);
 
   const again = await call('POST', '/auth/setup', {
     body: { name: 'X', email: 'x@psy.edu', password: 'secret1', departmentCode: 'PSY' },
@@ -59,7 +94,7 @@ test('setup creates the first admin once', async () => {
   assert.equal(again.status, 409);
 });
 
-test('api needs a valid jwt', async () => {
+test('api needs a valid Firebase token', async () => {
   assert.equal((await call('GET', '/courses')).status, 401);
   assert.equal((await call('GET', '/courses', { token: 'nope' })).status, 401);
   const r = await call('GET', '/courses', { token: state.admin });
@@ -77,13 +112,9 @@ test('admin adds teachers; teacher can log in with role check', async () => {
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.department, 'Department of Psychology');
   }
-  const wrongRole = await call('POST', '/auth/login', {
-    body: { email: 'rahima@psy.edu', password: 'teach123', role: 'admin' },
-  });
+  const wrongRole = await login({ email: 'rahima@psy.edu', password: 'teach123', role: 'admin' });
   assert.equal(wrongRole.status, 403);
-  const ok = await call('POST', '/auth/login', {
-    body: { email: 'rahima@psy.edu', password: 'teach123', role: 'teacher' },
-  });
+  const ok = await login({ email: 'rahima@psy.edu', password: 'teach123', role: 'teacher' });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.user.role, 'teacher');
   state.teacher = ok.body.token;
@@ -96,7 +127,7 @@ test('student registers and is read-only', async () => {
   });
   assert.equal(r.status, 201);
   assert.equal(r.body.user.role, 'student');
-  state.student = r.body.token;
+  state.student = (await login({ email: 'stu@psy.edu', password: 'study12' })).body.token;
 
   assert.equal((await call('GET', '/schedules', { token: state.student })).status, 200);
   const write = await call('POST', '/courses', {
@@ -201,8 +232,45 @@ test('admin turning access off invalidates the teacher token at once', async () 
   const off = await call('PATCH', `/users/${acc.id}`, { token: state.admin, body: { isActive: false } });
   assert.equal(off.status, 200);
   assert.equal((await call('GET', '/courses', { token: state.teacher })).status, 401);
-  const login = await call('POST', '/auth/login', { body: { email: 'rahima@psy.edu', password: 'teach123' } });
-  assert.equal(login.status, 403);
+  const again = await login({ email: 'rahima@psy.edu', password: 'teach123' });
+  assert.equal(again.status, 403);
+});
+
+test('admin resetting a password ends the old session', async () => {
+  const users = (await call('GET', '/users', { token: state.admin })).body;
+  const acc = users.find((u) => u.email === 'stu@psy.edu');
+  const old = state.student;
+  const r = await call('PATCH', `/users/${acc.id}`, { token: state.admin, body: { password: 'newpass1' } });
+  assert.equal(r.status, 200);
+  assert.equal((await call('GET', '/courses', { token: old })).status, 401);
+  assert.equal((await login({ email: 'stu@psy.edu', password: 'study12' })).status, 401);
+  const fresh = await login({ email: 'stu@psy.edu', password: 'newpass1' });
+  assert.equal(fresh.status, 200);
+  state.student = fresh.body.token;
+});
+
+test('an account made before Firebase moves over with its old password', async () => {
+  const bcrypt = require('bcryptjs');
+  db.prepare(
+    `INSERT INTO users (id, department_id, name, email, password_hash, role)
+     VALUES ('usr_old', ?, 'Old Student', 'old@psy.edu', ?, 'student')`,
+  ).run(state.deptId, bcrypt.hashSync('oldpass1', 4));
+  assert.equal((await login({ email: 'old@psy.edu', password: 'oldpass1' })).status, 401);
+  const wrong = await call('POST', '/auth/migrate', { body: { email: 'old@psy.edu', password: 'nope123' } });
+  assert.equal(wrong.status, 401);
+  const ok = await call('POST', '/auth/migrate', { body: { email: 'old@psy.edu', password: 'oldpass1' } });
+  assert.equal(ok.status, 200);
+  const r = await login({ email: 'old@psy.edu', password: 'oldpass1', role: 'student' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.user.email, 'old@psy.edu');
+  // Only once.
+  assert.equal((await call('POST', '/auth/migrate', { body: { email: 'old@psy.edu', password: 'oldpass1' } })).status, 401);
+});
+
+test('a Firebase login without an EduTrack account is refused', async () => {
+  await firebase.createUser({ email: 'stranger@x.com', password: 'secret1' });
+  const r = await login({ email: 'stranger@x.com', password: 'secret1' });
+  assert.equal(r.status, 401);
 });
 
 test('deleting a course removes its classes and exams', async () => {
@@ -263,15 +331,11 @@ test('department admin works only in their department', async () => {
   });
   assert.equal(add.status, 201);
 
-  const wrong = await call('POST', '/auth/login', {
-    body: { email: 'admin@cse.edu', password: 'secret1', role: 'admin', departmentId: state.deptId },
-  });
+  const wrong = await login({ email: 'admin@cse.edu', password: 'secret1', role: 'admin', departmentId: state.deptId });
   assert.equal(wrong.status, 403);
   assert.match(wrong.body.error, /Computer Science/);
 
-  const ok = await call('POST', '/auth/login', {
-    body: { email: 'admin@cse.edu', password: 'secret1', role: 'admin', departmentId: state.cse },
-  });
+  const ok = await login({ email: 'admin@cse.edu', password: 'secret1', role: 'admin', departmentId: state.cse });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.user.isSuper, false);
   state.cseAdmin = ok.body.token;
@@ -289,7 +353,7 @@ test('department admin works only in their department', async () => {
     token: state.admin, body: { name: 'PSY 2', email: 'admin2@psy.edu', password: 'secret1' },
   });
   assert.equal(psyAdmin2.status, 201);
-  const t2 = (await call('POST', '/auth/login', { body: { email: 'admin2@psy.edu', password: 'secret1' } })).body.token;
+  const t2 = (await login({ email: 'admin2@psy.edu', password: 'secret1' })).body.token;
   const kick = await call('PATCH', `/users/${main.id}`, { token: t2, body: { isActive: false } });
   assert.equal(kick.status, 400);
 });
@@ -397,4 +461,22 @@ test('exam routine: convert any file, then upload (add, update, default type)', 
   const after = (await call('GET', '/exams', { token: state.admin })).body;
   assert.deepEqual(after.filter((e) => e.type === 'mid').map((e) => e.courseCode), ['PSY 150']);
   assert.equal(after.filter((e) => e.type === 'final').length, 2);
+});
+
+test('deleting a teacher removes the Firebase login; a leftover login is taken over', async () => {
+  const add = await call('POST', '/teachers', {
+    token: state.admin, body: { name: 'Temp Teacher', email: 'temp@psy.edu', password: 'temp123' },
+  });
+  assert.equal(add.status, 201);
+  assert.ok(await firebase.findUidByEmail('temp@psy.edu'));
+  assert.equal((await call('DELETE', `/teachers/${add.body.id}`, { token: state.admin })).status, 204);
+  assert.equal(await firebase.findUidByEmail('temp@psy.edu'), null);
+
+  // stranger@x.com exists only in Firebase: the admin's password wins.
+  const t = await call('POST', '/teachers', {
+    token: state.admin, body: { name: 'Stranger', email: 'stranger@x.com', password: 'admin99' },
+  });
+  assert.equal(t.status, 201, JSON.stringify(t.body));
+  assert.equal((await login({ email: 'stranger@x.com', password: 'secret1' })).status, 401);
+  assert.equal((await login({ email: 'stranger@x.com', password: 'admin99', role: 'teacher' })).status, 200);
 });

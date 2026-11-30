@@ -22,6 +22,7 @@ Future<void> _startApp(WidgetTester tester, FakeBackend server) async {
       api: EduTrackApi(client),
       repositories: AppRepositories.api(client, cache: store),
       notifications: FakeNotificationService(),
+      login: server.login,
     ),
   );
   expect(find.text(AppConstants.appName), findsOneWidget);

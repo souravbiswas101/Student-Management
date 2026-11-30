@@ -40,7 +40,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      final user = await context.read<AuthProvider>().login(
+      final user = await context.read<AuthProvider>().signIn(
         email: _email.text,
         password: _password.text,
         role: widget.role,

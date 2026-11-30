@@ -1,52 +1,134 @@
-const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { HttpError } = require('./errors');
+const { HttpError, conflict } = require('./errors');
+const { newId } = require('./model');
+const { tx } = require('./db');
 
 const ROLES = ['admin', 'teacher', 'student'];
 
-function hashPassword(password) {
-  return bcrypt.hashSync(password, 10);
-}
-
+/** Old (pre-Firebase) password check — only used to move old accounts over. */
 function checkPassword(password, hash) {
-  return bcrypt.compareSync(password, hash);
-}
-
-function signToken(user, config) {
-  return jwt.sign(
-    {
-      role: user.role,
-      dept: user.department_id,
-      ver: user.token_version,
-    },
-    config.jwtSecret,
-    { subject: user.id, expiresIn: config.jwtExpiresIn, algorithm: 'HS256' },
-  );
+  return Boolean(hash) && bcrypt.compareSync(password, hash);
 }
 
 /**
- * Reads "Authorization: Bearer <jwt>", verifies it, and loads the user.
- * The user is re-read on every request, so when Admin turns access off
- * (or changes the password) old tokens stop working immediately.
+ * Login accounts live in Firebase Authentication; the users table keeps
+ * the EduTrack side (role, department, access) and links to Firebase by
+ * users.firebase_uid. These helpers keep both in step.
  */
-function authenticate(db, config) {
-  const findUser = db.prepare('SELECT * FROM users WHERE id = ?');
+function accounts(db, firebase) {
+  const byUid = db.prepare('SELECT id FROM users WHERE firebase_uid = ?');
+
+  /** Makes the Firebase login. Returns { uid, reused }. */
+  async function createLogin({ email, password, name, isActive = true }) {
+    try {
+      const uid = await firebase.createUser({ email, password, displayName: name, disabled: !isActive });
+      return { uid, reused: false };
+    } catch (e) {
+      if (e.firebaseCode !== 'EMAIL_EXISTS') throw e;
+      // Callers check the users table first, so this is a leftover Firebase
+      // login (deleted account, or someone signed up outside the app):
+      // take it over with the password the admin chose.
+      const uid = await firebase.findUidByEmail(email);
+      if (!uid || byUid.get(uid)) throw conflict('This email is already registered.');
+      await firebase.updateUser(uid, { password, displayName: name, disabled: !isActive, revoke: true });
+      return { uid, reused: true };
+    }
+  }
+
+  /**
+   * Creates the Firebase login, then the users row (plus anything [inTx]
+   * adds in the same transaction). Returns the new user id.
+   */
+  async function createAccount(
+    { departmentId, name, email, password, role, isActive = true, isSuper = false, teacherId = null },
+    inTx = () => {},
+  ) {
+    const login = await createLogin({ email, password, name, isActive });
+    const id = newId('usr');
+    try {
+      tx(db, () => {
+        inTx();
+        db.prepare(
+          `INSERT INTO users (id, department_id, name, email, password_hash, role, is_active, is_super, teacher_id, firebase_uid)
+           VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)`,
+        ).run(id, departmentId, name, email, role, isActive ? 1 : 0, isSuper ? 1 : 0, teacherId, login.uid);
+      });
+    } catch (e) {
+      if (!login.reused) await firebase.deleteUser(login.uid).catch(() => {});
+      throw e;
+    }
+    return id;
+  }
+
+  /**
+   * Updates the Firebase login of [user] ({ email?, password?, name?, isActive? }).
+   * A new password or turning access off also ends the user's current
+   * sessions. Returns { firebaseUid, validAfter } for the caller to save.
+   */
+  async function updateLogin(user, { email, password, name, isActive }) {
+    const revoke = Boolean(password) || (isActive === false && !!user.is_active);
+    const validAfter = revoke ? Math.floor(Date.now() / 1000) : (user.tokens_valid_after ?? 0);
+    if (user.firebase_uid) {
+      await firebase.updateUser(user.firebase_uid, {
+        email: email && email.toLowerCase() !== user.email.toLowerCase() ? email : null,
+        password: password || null,
+        displayName: name ?? null,
+        disabled: isActive == null ? null : !isActive,
+        revoke,
+      });
+      return { firebaseUid: user.firebase_uid, validAfter };
+    }
+    // Old account not moved to Firebase yet: a new password moves it now.
+    if (password) {
+      const login = await createLogin({
+        email: email ?? user.email,
+        password,
+        name: name ?? user.name,
+        isActive: isActive ?? !!user.is_active,
+      });
+      return { firebaseUid: login.uid, validAfter };
+    }
+    return { firebaseUid: null, validAfter };
+  }
+
+  /** Removes Firebase logins (best effort — the users rows are already gone). */
+  async function deleteLogins(uids) {
+    await Promise.all(
+      uids.filter(Boolean).map((uid) =>
+        firebase.deleteUser(uid).catch((e) => console.error(`Firebase: could not delete ${uid}: ${e.message}`)),
+      ),
+    );
+  }
+
+  return { createLogin, createAccount, updateLogin, deleteLogins };
+}
+
+/**
+ * Reads "Authorization: Bearer <Firebase ID token>", verifies it with
+ * Firebase, and loads the EduTrack user linked to that login.
+ * The user is re-read on every request, so when Admin turns access off
+ * (or changes the password) the app is logged out immediately.
+ */
+function authenticate(db, firebase) {
+  const findUser = db.prepare('SELECT * FROM users WHERE firebase_uid = ?');
   const findDept = db.prepare('SELECT id FROM departments WHERE id = ?');
-  return (req, _res, next) => {
+  return async (req, _res, next) => {
     const header = req.get('authorization') ?? '';
     const [scheme, token] = header.split(' ');
     if (scheme !== 'Bearer' || !token) {
       return next(new HttpError(401, 'Please log in.'));
     }
-    let payload;
+    let claims;
     try {
-      payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
-    } catch {
-      return next(new HttpError(401, 'Session expired. Please log in again.'));
+      claims = await firebase.verifyIdToken(token);
+    } catch (e) {
+      if (e instanceof HttpError) return next(e);
+      console.error(e);
+      return next(new HttpError(503, 'Could not check the login right now. Please try again.'));
     }
-    const user = findUser.get(payload.sub);
-    if (!user) return next(new HttpError(401, 'Your account was removed.'));
-    if (user.token_version !== payload.ver) {
+    const user = findUser.get(claims.uid);
+    if (!user) return next(new HttpError(401, 'This login has no EduTrack account. Please contact the admin.'));
+    if (claims.authTime < (user.tokens_valid_after ?? 0)) {
       return next(new HttpError(401, 'Session expired. Please log in again.'));
     }
     if (!user.is_active) {
@@ -83,4 +165,4 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { ROLES, hashPassword, checkPassword, signToken, authenticate, requireRole, requireSuper };
+module.exports = { ROLES, checkPassword, accounts, authenticate, requireRole, requireSuper };

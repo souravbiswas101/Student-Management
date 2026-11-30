@@ -1,10 +1,10 @@
 const express = require('express');
-const { hashPassword, requireRole } = require('../auth');
+const { requireRole } = require('../auth');
 const { bad, conflict, notFound } = require('../errors');
-const { newId, toUser, str, isEmail, requireFields } = require('../model');
+const { toUser, str, isEmail, requireFields } = require('../model');
 
 /** Admin only: every account of the admin's department. */
-module.exports = function userRoutes(db) {
+module.exports = function userRoutes(db, acc) {
   const r = express.Router();
   r.use(requireRole('admin'));
 
@@ -36,44 +36,60 @@ module.exports = function userRoutes(db) {
   });
 
   // Create another admin (teachers come from /teachers, students self-register).
-  r.post('/', (req, res) => {
+  r.post('/', async (req, res) => {
     requireFields(req.body, [['name', 'Name'], ['email', 'Email'], ['password', 'Password']]);
     if (!isEmail(str(req.body.email))) throw bad('Enter a valid email.');
     if (String(req.body.password).length < 6) throw bad('Password must be at least 6 characters.');
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(str(req.body.email))) {
       throw conflict('This email is already registered.');
     }
-    const id = newId('usr');
-    db.prepare(
-      `INSERT INTO users (id, department_id, name, email, password_hash, role)
-       VALUES (?, ?, ?, ?, ?, 'admin')`,
-    ).run(id, req.user.department_id, str(req.body.name), str(req.body.email), hashPassword(req.body.password));
+    const id = await acc.createAccount({
+      departmentId: req.user.department_id,
+      name: str(req.body.name),
+      email: str(req.body.email),
+      password: String(req.body.password),
+      role: 'admin',
+    });
     res.status(201).json(toUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
   });
 
   // { isActive?: bool, password?: string }
-  r.patch('/:id', (req, res) => {
+  r.patch('/:id', async (req, res) => {
     const u = find(req);
+    const change = {};
     if (typeof req.body.isActive === 'boolean' && req.body.isActive !== !!u.is_active) {
       if (u.id === req.user.id) throw bad('You cannot turn off your own access.');
       if (!req.body.isActive) ensureNotLastAdmin(u);
-      db.prepare('UPDATE users SET is_active = ?, token_version = token_version + 1 WHERE id = ?')
-        .run(req.body.isActive ? 1 : 0, u.id);
+      change.isActive = req.body.isActive;
     }
     if (req.body.password != null) {
       if (String(req.body.password).length < 6) throw bad('Password must be at least 6 characters.');
-      db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?')
-        .run(hashPassword(req.body.password), u.id);
+      change.password = String(req.body.password);
+    }
+    if (Object.keys(change).length) {
+      const login = await acc.updateLogin(u, change);
+      db.prepare(
+        `UPDATE users SET is_active = ?, firebase_uid = COALESCE(?, firebase_uid),
+                tokens_valid_after = ?, password_hash = CASE WHEN ? THEN '' ELSE password_hash END
+          WHERE id = ?`,
+      ).run(
+        (change.isActive ?? !!u.is_active) ? 1 : 0,
+        login.firebaseUid,
+        login.validAfter,
+        change.password ? 1 : 0,
+        u.id,
+      );
     }
     res.json(toUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)));
   });
 
-  r.delete('/:id', (req, res) => {
+  r.delete('/:id', async (req, res) => {
     const u = find(req);
     if (u.id === req.user.id) throw bad('You cannot delete your own account.');
     if (u.role === 'teacher') throw bad('Delete the teacher from the Teachers list instead.');
     ensureNotLastAdmin(u);
     db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+    await acc.deleteLogins([u.firebase_uid]);
     res.status(204).end();
   });
 

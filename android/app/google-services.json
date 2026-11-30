@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "836041843585",
+    "project_id": "student-management-1e450",
+    "storage_bucket": "student-management-1e450.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:836041843585:android:68e5ec17dabbe0cb0a3e80",
+        "android_client_info": {
+          "package_name": "com.studentmanagement.example"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBSi2tUO7LotBO-fu5xtmyJn7xzKVzJzJc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -7,7 +7,8 @@ import '../constants/api_config.dart';
 import '../errors/app_exception.dart';
 import 'debug_log.dart';
 
-/// Talks JSON to the EduTrack backend and adds the JWT to every request.
+/// Talks JSON to the EduTrack backend and adds the login's Firebase ID
+/// token to every request.
 ///
 /// Throws [NetworkException] when the server can't be reached, and
 /// [ApiException] (with the server's message) for any error reply.
@@ -25,8 +26,9 @@ class ApiClient {
   final Duration timeout;
   final http.Client _http;
 
-  /// The JWT of the logged-in user, or null.
-  String? token;
+  /// Gives the logged-in user's ID token (Firebase refreshes it when it
+  /// gets old), or null when logged out.
+  Future<String?> Function()? tokenProvider;
 
   /// Main admin only: work inside this department instead of their own
   /// (sent as "X-Department-Id"; the server ignores it for everyone else).
@@ -64,7 +66,17 @@ class ApiClient {
     if (ApiConfig.apiKey.isNotEmpty) {
       request.headers['X-API-Key'] = ApiConfig.apiKey;
     }
-    final sentToken = token;
+    final provider = tokenProvider;
+    final String? sentToken;
+    try {
+      sentToken = await provider?.call();
+    } on AppException catch (e) {
+      // The login itself is gone (disabled / deleted / session ended).
+      if (provider != null && identical(provider, tokenProvider)) {
+        onUnauthorized?.call(e.message);
+      }
+      rethrow;
+    }
     if (sentToken != null) {
       request.headers['Authorization'] = 'Bearer $sentToken';
     }
@@ -117,8 +129,10 @@ class ApiClient {
     final message = decoded is Map && decoded['error'] is String
         ? decoded['error'] as String
         : 'Server error (${res.statusCode}).';
-    // Only kick out if this token is still the current one.
-    if (res.statusCode == 401 && sentToken != null && sentToken == token) {
+    // Only kick out if this login is still the current one.
+    if (res.statusCode == 401 &&
+        sentToken != null &&
+        identical(provider, tokenProvider)) {
       onUnauthorized?.call(message);
     }
     throw ApiException(res.statusCode, message);
