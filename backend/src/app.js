@@ -35,7 +35,7 @@ function createApp(db, config) {
   }
   app.use(express.json({ limit: '25mb' })); // files come in as base64
 
-  app.get('/api/health', (_req, res) => res.json({ ok: true, storage: config.storage ?? 'local' }));
+  app.get('/api/health', (_req, res) => res.json({ ok: true, storage: config.storage ?? 'local', firebase: config.firebaseMode ?? 'full' }));
 
   // When API_KEY is set, every other request must send it as "X-API-Key".
   if (config.apiKey) {

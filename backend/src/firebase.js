@@ -10,9 +10,14 @@ const { HttpError } = require('./errors');
  *                         → manage login accounts (Identity Toolkit admin API,
  *                           authorised with the project's service account)
  *
- * Config (backend/.env or Vercel env):
- *   FIREBASE_SERVICE_ACCOUNT = the service-account JSON file's contents
- *                              (raw JSON, or the same JSON base64-encoded)
+ * Two modes:
+ *  - with a service account (FIREBASE_SERVICE_ACCOUNT): full admin — create,
+ *    change password / email, disable and delete logins.
+ *  - without it ("basic"): only the project ID and the public Web API key
+ *    are needed. Logins are created with the public sign-up endpoint;
+ *    changing another user's password or email is not possible (the
+ *    backend says so), deleting leaves the Firebase login behind. Access
+ *    on/off still works, because the backend checks users.is_active.
  */
 
 const CERTS_URL =
@@ -25,6 +30,10 @@ const MESSAGES = {
   EMAIL_EXISTS: 'This email is already registered.',
   INVALID_EMAIL: 'Enter a valid email.',
   WEAK_PASSWORD: 'Password must be at least 6 characters.',
+  CONFIGURATION_NOT_FOUND: 'Firebase Authentication is not set up yet. Firebase console → Authentication → Get started, then enable Email/Password.',
+  PASSWORD_LOGIN_DISABLED: 'Email/Password login is turned off in Firebase. Turn it on: Firebase console → Authentication → Sign-in method → Email/Password.',
+  OPERATION_NOT_ALLOWED: 'Email/Password login is turned off in Firebase. Turn it on: Firebase console → Authentication → Sign-in method → Email/Password.',
+  ADMIN_ONLY_OPERATION: 'Firebase blocks new accounts. Turn on Firebase console → Authentication → Settings → User actions → Enable create (sign-up), or set FIREBASE_SERVICE_ACCOUNT on the server.',
 };
 
 function parseServiceAccount(raw) {
@@ -37,9 +46,23 @@ function parseServiceAccount(raw) {
   return sa;
 }
 
-function createFirebase(serviceAccount, { fetchImpl = fetch } = {}) {
-  const projectId = serviceAccount.project_id;
+/**
+ * [serviceAccount] may be null (basic mode); then [projectId] and [apiKey]
+ * are required.
+ */
+function createFirebase({ serviceAccount = null, projectId, apiKey }, { fetchImpl = fetch } = {}) {
+  projectId = serviceAccount?.project_id ?? projectId;
+  if (!projectId) throw new Error('Firebase project ID is missing.');
+  if (!serviceAccount && !apiKey) throw new Error('Firebase Web API key is missing.');
   const api = `https://identitytoolkit.googleapis.com/v1/projects/${projectId}`;
+  const publicApi = 'https://identitytoolkit.googleapis.com/v1';
+  const canManage = Boolean(serviceAccount);
+  const needsAdmin = (what) =>
+    new HttpError(
+      400,
+      `${what} needs the Firebase service account on the server (FIREBASE_SERVICE_ACCOUNT). `
+        + 'Until then, the user can use "Forgot password" in Firebase, or delete and add the account again with a new email.',
+    );
 
   let certs = null; // { keys: {kid: pem}, expires: ms }
   let access = null; // { token, expires: ms }
@@ -97,36 +120,68 @@ function createFirebase(serviceAccount, { fetchImpl = fetch } = {}) {
     return access.token;
   }
 
-  async function call(path, payload) {
-    const res = await fetchImpl(`${api}/${path}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
+  async function call(path, payload, { open = false } = {}) {
+    const res = open
+      ? await fetchImpl(`${publicApi}/${path}?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      : await fetchImpl(`${api}/${path}`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
     const body = await res.json().catch(() => ({}));
     if (res.ok) return body;
     const code = String(body.error?.message ?? res.status).split(' ')[0].split(':')[0];
-    const err = new HttpError(MESSAGES[code] ? 400 : 502, MESSAGES[code] ?? `Firebase error: ${code}`);
+    const err = new HttpError(MESSAGES[code] ? (code === 'CONFIGURATION_NOT_FOUND' ? 503 : 400) : 502, MESSAGES[code] ?? `Firebase error: ${code}`);
     err.firebaseCode = code;
     throw err;
   }
 
   return {
     projectId,
+    canManage,
     verifyIdToken,
 
     async createUser({ email, password, displayName, disabled = false }) {
+      if (!canManage) {
+        // Public sign-up (works while "Enable create (sign-up)" is on in
+        // Firebase). "disabled" is kept by the backend (users.is_active).
+        const r = await call('accounts:signUp', { email, password, returnSecureToken: false }, { open: true });
+        return r.localId;
+      }
       const r = await call('accounts', { email, password, displayName, disabled });
       return r.localId;
     },
 
-    async findUidByEmail(email) {
+    /**
+     * Finds a login by email. Basic mode can only find it by signing in
+     * with [password]; returns null when that doesn't work.
+     */
+    async findUidByEmail(email, password) {
+      if (!canManage) {
+        if (!password) return null;
+        try {
+          const r = await call('accounts:signInWithPassword', { email, password, returnSecureToken: false }, { open: true });
+          return r.localId ?? null;
+        } catch {
+          return null;
+        }
+      }
       const r = await call('accounts:lookup', { email: [email] });
       return r.users?.[0]?.localId ?? null;
     },
 
     /** { email?, password?, displayName?, disabled?, revoke? } */
     async updateUser(uid, { email, password, displayName, disabled, revoke }) {
+      if (!canManage) {
+        // Access on/off and ending sessions are done by the backend itself.
+        if (password != null) throw needsAdmin('Changing a password');
+        if (email != null) throw needsAdmin('Changing a login email');
+        return;
+      }
       const body = { localId: uid };
       if (email != null) body.email = email;
       if (password != null) body.password = password;
@@ -137,6 +192,7 @@ function createFirebase(serviceAccount, { fetchImpl = fetch } = {}) {
     },
 
     async deleteUser(uid) {
+      if (!canManage) return; // the login stays in Firebase; EduTrack refuses it
       try {
         await call('accounts:delete', { localId: uid });
       } catch (e) {
@@ -146,4 +202,7 @@ function createFirebase(serviceAccount, { fetchImpl = fetch } = {}) {
   };
 }
 
-module.exports = { createFirebase, parseServiceAccount };
+/** Public values (also inside the app); used when env doesn't set them. */
+const DEFAULT_PROJECT = { projectId: 'versity-management-ecad3', apiKey: 'AIzaSyBQxrzCKdO4nXVX-XvQ81IIpXGuZPop2Mw' };
+
+module.exports = { createFirebase, parseServiceAccount, DEFAULT_PROJECT };

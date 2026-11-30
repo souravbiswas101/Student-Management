@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openDb, openTurso, seedDepartments } = require('./db');
 const { createApp } = require('./app');
-const { createFirebase, parseServiceAccount } = require('./firebase');
+const { createFirebase, parseServiceAccount, DEFAULT_PROJECT } = require('./firebase');
 
 /** True when running as a Vercel serverless function. */
 const onVercel = Boolean(process.env.VERCEL);
@@ -29,19 +29,22 @@ function dataDir() {
 }
 
 /**
- * Firebase Authentication. FIREBASE_SERVICE_ACCOUNT holds the service
- * account JSON (Firebase console → Project settings → Service accounts →
- * Generate new private key), raw or base64-encoded.
+ * Firebase Authentication. With FIREBASE_SERVICE_ACCOUNT (the service
+ * account JSON, raw or base64) the backend can fully manage logins.
+ * Without it the server still runs in "basic" mode (see firebase.js),
+ * using FIREBASE_PROJECT_ID / FIREBASE_WEB_API_KEY or the app's defaults.
  */
 function loadFirebase() {
-  const sa = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT);
-  if (!sa) {
-    throw new Error(
-      'FIREBASE_SERVICE_ACCOUNT is not set. Put the Firebase service account JSON in backend/.env '
-        + '(or Vercel → Settings → Environment Variables) — see backend/README.md.',
-    );
+  const serviceAccount = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT);
+  const fb = createFirebase({
+    serviceAccount,
+    projectId: process.env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT.projectId,
+    apiKey: process.env.FIREBASE_WEB_API_KEY || DEFAULT_PROJECT.apiKey,
+  });
+  if (!serviceAccount) {
+    console.warn('FIREBASE_SERVICE_ACCOUNT is not set: Firebase basic mode (admins cannot change other users\' passwords).');
   }
-  return createFirebase(sa);
+  return fb;
 }
 
 /**
@@ -67,6 +70,7 @@ function buildApp() {
     firebase: loadFirebase(),
     apiKey: process.env.API_KEY || null,
     storage: process.env.TURSO_DATABASE_URL ? 'turso' : 'local',
+    firebaseMode: process.env.FIREBASE_SERVICE_ACCOUNT ? 'full' : 'basic',
   };
   const db = openDatabase(dir);
   seedDepartments(db);

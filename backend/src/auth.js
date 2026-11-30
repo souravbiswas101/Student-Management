@@ -28,9 +28,18 @@ function accounts(db, firebase) {
       // Callers check the users table first, so this is a leftover Firebase
       // login (deleted account, or someone signed up outside the app):
       // take it over with the password the admin chose.
-      const uid = await firebase.findUidByEmail(email);
-      if (!uid || byUid.get(uid)) throw conflict('This email is already registered.');
-      await firebase.updateUser(uid, { password, displayName: name, disabled: !isActive, revoke: true });
+      const uid = await firebase.findUidByEmail(email, password);
+      if (uid && byUid.get(uid)) throw conflict('This email is already registered.');
+      if (!uid) {
+        throw conflict(
+          firebase.canManage
+            ? 'This email is already registered.'
+            : 'This email already has a Firebase login with a different password. Use that password, or remove the login in Firebase console → Authentication.',
+        );
+      }
+      if (firebase.canManage) {
+        await firebase.updateUser(uid, { password, displayName: name, disabled: !isActive, revoke: true });
+      }
       return { uid, reused: true };
     }
   }

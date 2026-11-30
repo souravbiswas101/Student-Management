@@ -43,13 +43,14 @@ npm start          # http://0.0.0.0:3000/api
 npm test           # API tests
 ```
 
-Data is stored in `backend/data/edutrack.db`. `FIREBASE_SERVICE_ACCOUNT`
-must be set (in `backend/.env`).
+Data is stored in `backend/data/edutrack.db`. Set `FIREBASE_SERVICE_ACCOUNT`
+(in `backend/.env`) for full Firebase account management.
 
 | Env | Default |
 |---|---|
 | `PORT` | `3000` |
-| `FIREBASE_SERVICE_ACCOUNT` | required — service account JSON (raw or base64) |
+| `FIREBASE_SERVICE_ACCOUNT` | optional — service account JSON (raw or base64). Without it: **basic mode** (`/api/health` shows `"firebase": "basic"`): login, sign-up, adding teachers/admins and access on/off work; an admin can't change another user's password or login email, and deleted accounts stay in Firebase |
+| `FIREBASE_PROJECT_ID` / `FIREBASE_WEB_API_KEY` | default: this app's Firebase project |
 | `DATA_DIR` / `DB_FILE` | `backend/data` / `data/edutrack.db` |
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | unset → local file. Set → permanent Turso database (required on Vercel) |
 | `API_KEY` | unset → off. Set → every request except `/health` needs `X-API-Key` |

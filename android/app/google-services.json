@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "836041843585",
-    "project_id": "student-management-1e450",
-    "storage_bucket": "student-management-1e450.firebasestorage.app"
+    "project_number": "328739659198",
+    "project_id": "versity-management-ecad3",
+    "storage_bucket": "versity-management-ecad3.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:836041843585:android:68e5ec17dabbe0cb0a3e80",
+        "mobilesdk_app_id": "1:328739659198:android:c350242afb7e714d686def",
         "android_client_info": {
           "package_name": "com.studentmanagement.example"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyBSi2tUO7LotBO-fu5xtmyJn7xzKVzJzJc"
+          "current_key": "AIzaSyBQxrzCKdO4nXVX-XvQ81IIpXGuZPop2Mw"
         }
       ],
       "services": {

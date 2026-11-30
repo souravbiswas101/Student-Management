@@ -17,6 +17,7 @@ function fakeFirebase() {
 
   return {
     users,
+    canManage: true,
 
     async verifyIdToken(token) {
       const t = tokens.get(token);

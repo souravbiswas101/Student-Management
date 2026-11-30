@@ -44,11 +44,11 @@ class FirebaseConfig {
   FirebaseConfig._();
 
   static const options = FirebaseOptions(
-    apiKey: 'AIzaSyBSi2tUO7LotBO-fu5xtmyJn7xzKVzJzJc',
-    appId: '1:836041843585:android:68e5ec17dabbe0cb0a3e80',
-    messagingSenderId: '836041843585',
-    projectId: 'student-management-1e450',
-    storageBucket: 'student-management-1e450.firebasestorage.app',
+    apiKey: 'AIzaSyBQxrzCKdO4nXVX-XvQ81IIpXGuZPop2Mw',
+    appId: '1:328739659198:android:c350242afb7e714d686def',
+    messagingSenderId: '328739659198',
+    projectId: 'versity-management-ecad3',
+    storageBucket: 'versity-management-ecad3.firebasestorage.app',
   );
 }
 
@@ -112,6 +112,12 @@ class FirebaseLoginService implements LoginService {
       'wrong-password' ||
       'INVALID_LOGIN_CREDENTIALS' => 'Wrong email or password.',
       'invalid-email' => 'Enter a valid email.',
+      'configuration-not-found' || 'CONFIGURATION_NOT_FOUND' =>
+        'Firebase login is not set up yet. Ask the admin to open '
+            'Firebase console → Authentication → Get started.',
+      'operation-not-allowed' =>
+        'Email/Password login is turned off in Firebase. '
+            'Ask the admin to turn it on in Firebase console.',
       'user-disabled' => 'Your access is disabled. Please contact the admin.',
       'too-many-requests' =>
         'Too many tries. Please wait a few minutes and try again.',
