@@ -58,7 +58,7 @@ class _DebugScreenState extends State<DebugScreen> {
     client.baseUrl = ApiConfig.defaultBaseUrl;
     _url.text = ApiConfig.defaultBaseUrl;
     DebugLog.instance.info('Config', 'Server address reset to default');
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   Future<void> _test() async {

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/services/debug_log.dart';
 import '../core/services/key_value_store.dart';
 import '../core/services/notification_service.dart';
 import '../data/models/class_schedule.dart';
@@ -49,6 +50,7 @@ class ReminderProvider extends ChangeNotifier {
   Set<String> _courseCodes = {};
   int _minutesBefore = 10;
   bool _syncQueued = false;
+  bool _disposed = false;
 
   String? get teacherId => _teacherId;
   int get minutesBefore => _minutesBefore;
@@ -133,7 +135,24 @@ class ReminderProvider extends ChangeNotifier {
     return result;
   }
 
-  Future<void> sync() => notifications.replaceAll(buildReminders());
+  /// Re-schedules the alarms. Never throws: it runs from listeners and
+  /// button taps nobody awaits, so an error (e.g. the alarm permission was
+  /// taken away) is logged and kept in [syncError] instead.
+  Future<void> sync() async {
+    if (_disposed) return;
+    try {
+      await notifications.replaceAll(buildReminders());
+      _syncError = null;
+    } catch (e) {
+      _syncError = 'Could not set the class alarms: $e';
+      DebugLog.instance.error('Reminders', _syncError!);
+    }
+  }
+
+  String? _syncError;
+
+  /// Why the last alarm update failed, or null.
+  String? get syncError => _syncError;
 
   void _loadScope() {
     final raw = store.getString(_key);
@@ -155,6 +174,7 @@ class ReminderProvider extends ChangeNotifier {
         'minutesBefore': _minutesBefore,
       }),
     );
+    if (_disposed) return;
     notifyListeners();
     await sync();
   }
@@ -165,12 +185,13 @@ class ReminderProvider extends ChangeNotifier {
     _syncQueued = true;
     scheduleMicrotask(() {
       _syncQueued = false;
-      sync();
+      unawaited(sync());
     });
   }
 
   @override
   void dispose() {
+    _disposed = true;
     for (final p in _sources) {
       p.removeListener(_scheduleSync);
     }

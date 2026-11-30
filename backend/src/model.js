@@ -6,6 +6,14 @@ const EXAM_TYPES = ['mid', 'final'];
 
 const newId = (prefix) => `${prefix}-${crypto.randomUUID()}`;
 
+/**
+ * The current year in Bangladesh (Asia/Dhaka, UTC+6, no daylight saving).
+ * The server itself runs in UTC on Vercel, where `new Date().getFullYear()`
+ * still says last year for the first six hours of 1 January in Dhaka.
+ */
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+const dhakaYear = (now = new Date()) => new Date(now.getTime() + DHAKA_OFFSET_MS).getUTCFullYear();
+
 // ---------- Row → JSON (same field names the Flutter models use) ----------
 
 const toDepartment = (r) => ({ id: r.id, code: r.code, name: r.name, faculty: r.faculty });
@@ -140,7 +148,7 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
  * 15 Dec 2026 · 15th December, 2026 · Dec 15, 2026 · Excel day numbers.
  * Without a year, [year] is used.
  */
-function parseDate(v, year = new Date().getFullYear()) {
+function parseDate(v, year = dhakaYear()) {
   const s = str(v).toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, '$1');
   const iso = (y, m, d) => {
     y = Number(y);
@@ -233,6 +241,7 @@ module.exports = {
   DAYS,
   EXAM_TYPES,
   newId,
+  dhakaYear,
   toDepartment,
   toUser,
   toTeacher,

@@ -11,6 +11,22 @@ import '../../../core/widgets/feedback.dart';
 import '../../../data/services/edutrack_api.dart';
 import '../../../providers/admin_actions.dart';
 
+/// Largest file the app sends. Files go to the server as base64 (about
+/// 33% bigger) and Vercel refuses request bodies over 4.5 MB, so 3 MB is
+/// the most that safely fits. The backend limit matches (src/app.js).
+const int maxUploadBytes = 3 * 1024 * 1024;
+
+/// Largest pasted / converted text sent in one upload (not base64).
+const int maxUploadTextBytes = 4 * 1024 * 1024;
+
+/// A message when a file of [bytes] is too big to upload, else null.
+String? uploadSizeError(String fileName, int bytes) {
+  if (bytes <= maxUploadBytes) return null;
+  final mb = (bytes / (1024 * 1024)).toStringAsFixed(1);
+  return '$fileName is $mb MB — the largest file you can upload is 3 MB. '
+      'Split it into smaller files, or save only the needed pages/sheet.';
+}
+
 enum UploadKind {
   routine(
     title: 'Upload routine',
@@ -140,7 +156,20 @@ class _CsvUploadScreenState extends State<CsvUploadScreen> {
     final failed = <String>[];
     for (final file in files) {
       try {
+        // Check before reading the file into memory and sending it
+        // (length() is null when the platform can't tell).
+        final size = await file.length();
+        final tooBig = size == null ? null : uploadSizeError(file.name, size);
+        if (tooBig != null) {
+          failed.add(tooBig);
+          continue;
+        }
         final bytes = await file.readAsBytes();
+        final stillTooBig = uploadSizeError(file.name, bytes.length);
+        if (stillTooBig != null) {
+          failed.add(stillTooBig);
+          continue;
+        }
         final r = await api.convertFile(
           kind: widget.kind.apiName,
           fileName: file.name,
@@ -179,6 +208,14 @@ class _CsvUploadScreenState extends State<CsvUploadScreen> {
   Future<void> _upload() async {
     if (_rowCount < 1) {
       setState(() => _error = 'Add a header row and at least one data row.');
+      return;
+    }
+    if (utf8.encode(_text.text).length > maxUploadTextBytes) {
+      setState(
+        () => _error =
+            'This is too much text for one upload (max about 4 MB). '
+            'Upload it in two or more parts.',
+      );
       return;
     }
     if ((_isRoutine || _isExams) && _replace) {

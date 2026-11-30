@@ -39,16 +39,32 @@ class LoginException extends AppException {
 }
 
 /// Firebase project settings (from google-services.json). Given in code so
-/// the app needs no Google Services Gradle plugin.
+/// the app needs no Google Services Gradle plugin. Each value can be set in
+/// `.env` (FIREBASE_API_KEY, FIREBASE_APP_ID, …) via
+/// `--dart-define-from-file=.env`; a missing or empty one uses the default.
+///
+/// The Android app id belongs to the package name (applicationId in
+/// android/app/build.gradle.kts, `com.edutrack.app`): after registering
+/// that package in the Firebase console, put its new app id here and in
+/// .env.example.
 class FirebaseConfig {
   FirebaseConfig._();
 
-  static const options = FirebaseOptions(
-    apiKey: 'AIzaSyBQxrzCKdO4nXVX-XvQ81IIpXGuZPop2Mw',
-    appId: '1:328739659198:android:c350242afb7e714d686def',
-    messagingSenderId: '328739659198',
-    projectId: 'versity-management-ecad3',
-    storageBucket: 'versity-management-ecad3.firebasestorage.app',
+  static const _apiKey = String.fromEnvironment('FIREBASE_API_KEY');
+  static const _appId = String.fromEnvironment('FIREBASE_APP_ID');
+  static const _senderId = String.fromEnvironment('FIREBASE_SENDER_ID');
+  static const _projectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
+  static const _bucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
+
+  static String _or(String value, String fallback) =>
+      value.trim().isEmpty ? fallback : value.trim();
+
+  static final options = FirebaseOptions(
+    apiKey: _or(_apiKey, 'AIzaSyBQxrzCKdO4nXVX-XvQ81IIpXGuZPop2Mw'),
+    appId: _or(_appId, '1:328739659198:android:c350242afb7e714d686def'),
+    messagingSenderId: _or(_senderId, '328739659198'),
+    projectId: _or(_projectId, 'versity-management-ecad3'),
+    storageBucket: _or(_bucket, 'versity-management-ecad3.firebasestorage.app'),
   );
 }
 

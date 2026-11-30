@@ -20,7 +20,7 @@ module.exports = function departmentRoutes(db, acc) {
   r.use(requireSuper);
 
   const byId = db.prepare('SELECT * FROM departments WHERE id = ?');
-  const byCode = db.prepare('SELECT * FROM departments WHERE code = ? COLLATE NOCASE');
+  const byCode = db.prepare('SELECT * FROM departments WHERE code = ?');
 
   const find = (id) => {
     const d = byId.get(Number(id));
@@ -60,8 +60,10 @@ module.exports = function departmentRoutes(db, acc) {
   r.post('/', (req, res) => {
     const d = parseDept(req.body);
     if (byCode.get(d.code)) throw conflict(`Code ${d.code} is already used.`);
-    const info = db.prepare('INSERT INTO departments (code, name, faculty) VALUES (?, ?, ?)').run(d.code, d.name, d.faculty);
-    res.status(201).json(withCounts(byId.get(Number(info.lastInsertRowid))));
+    const { id } = db
+      .prepare('INSERT INTO departments (code, name, faculty) VALUES (?, ?, ?) RETURNING id')
+      .get(d.code, d.name, d.faculty);
+    res.status(201).json(withCounts(byId.get(id)));
   });
 
   // Many departments from a file. Existing codes are updated.
@@ -87,7 +89,7 @@ module.exports = function departmentRoutes(db, acc) {
     tx(db, () => {
       for (const d of parsed) {
         if (byCode.get(d.code)) {
-          db.prepare('UPDATE departments SET name = ?, faculty = ? WHERE code = ? COLLATE NOCASE').run(d.name, d.faculty, d.code);
+          db.prepare('UPDATE departments SET name = ?, faculty = ? WHERE code = ?').run(d.name, d.faculty, d.code);
           updated++;
         } else {
           db.prepare('INSERT INTO departments (code, name, faculty) VALUES (?, ?, ?)').run(d.code, d.name, d.faculty);

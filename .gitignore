@@ -54,3 +54,8 @@ app.*.map.json
 
 # Firebase service account keys (secret)
 *firebase-adminsdk*.json
+
+# Android release signing (secret) — see android/key.properties.example
+key.properties
+*.jks
+*.keystore

@@ -17,6 +17,12 @@ abstract class CrudProvider<T> extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
 
+  /// Bumped by every load/refresh and by [clear]. A server answer is only
+  /// used if no newer load or clear happened while it was on the way —
+  /// otherwise a slow answer for the old login / department (e.g. the main
+  /// admin just opened another department) would overwrite the new data.
+  int _ticket = 0;
+
   List<T> get items => _items;
   bool get isLoading => _isLoading;
   String? get error => _error;
@@ -24,22 +30,30 @@ abstract class CrudProvider<T> extends ChangeNotifier {
 
   Future<void> load() async {
     // No notify here: load() is often called while widgets are building.
+    final ticket = ++_ticket;
     _isLoading = true;
     _error = null;
+    List<T>? items;
+    String? error;
     try {
-      _items = await repository.getAll();
+      items = await repository.getAll();
     } catch (e) {
-      _error = e.toString();
-    } finally {
-      _isLoading = false;
-      notifyListeners();
+      error = e.toString();
     }
+    if (ticket != _ticket) return; // a newer load or clear() won
+    if (items != null) _items = items;
+    _error = error;
+    _isLoading = false;
+    notifyListeners();
   }
 
-  /// Forgets the list (on logout).
+  /// Forgets the list (on logout / department switch). Loads still on the
+  /// way are ignored when they finish.
   void clear() {
+    _ticket++;
     _items = const [];
     _error = null;
+    _isLoading = false;
     notifyListeners();
   }
 
@@ -61,7 +75,11 @@ abstract class CrudProvider<T> extends ChangeNotifier {
   }
 
   Future<void> _refresh() async {
-    _items = await repository.getAll();
+    final ticket = ++_ticket;
+    final items = await repository.getAll();
+    if (ticket != _ticket) return;
+    _items = items;
+    _isLoading = false;
     notifyListeners();
   }
 }

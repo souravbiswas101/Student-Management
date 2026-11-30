@@ -52,7 +52,7 @@ module.exports = function routineRoutes(db) {
     const teachers = db
       .prepare(
         `SELECT id FROM teachers WHERE department_id = ?
-            AND (id = ? OR email = ? COLLATE NOCASE OR name = ? COLLATE NOCASE)`,
+            AND (id = ? OR email = ? OR name = ?)`,
       )
       .all(dept, teacherKey, teacherKey, teacherKey);
     if (teachers.length === 0) throw bad(`${where}: teacher "${teacherKey}" was not found.`);

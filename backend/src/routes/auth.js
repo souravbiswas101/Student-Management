@@ -30,7 +30,7 @@ module.exports = function authRoutes(db, config) {
   function findDepartment(body) {
     const dept = body.departmentId
       ? getDept.get(Number(body.departmentId))
-      : db.prepare('SELECT * FROM departments WHERE code = ? COLLATE NOCASE').get(str(body.departmentCode));
+      : db.prepare('SELECT * FROM departments WHERE code = ?').get(str(body.departmentCode));
     if (!dept) throw bad('Choose a valid department.');
     return dept;
   }
@@ -65,14 +65,22 @@ module.exports = function authRoutes(db, config) {
     const dept = findDepartment(req.body);
     const email = str(req.body.email);
     if (byEmail.get(email)) throw conflict('This email is already registered.');
-    const id = await acc.createAccount({
-      departmentId: dept.id,
-      name: str(req.body.name),
-      email,
-      password: String(req.body.password),
-      role: 'admin',
-      isSuper: true,
-    });
+    // The Firebase call above takes a while, so a second setup request can
+    // pass the first check meanwhile. Check again inside the transaction
+    // that saves the account (createAccount then removes the new login).
+    const id = await acc.createAccount(
+      {
+        departmentId: dept.id,
+        name: str(req.body.name),
+        email,
+        password: String(req.body.password),
+        role: 'admin',
+        isSuper: true,
+      },
+      () => {
+        if (anyAdmin()) throw conflict('EduTrack is already set up. Please log in.');
+      },
+    );
     res.status(201).json(userOut(byId.get(id)));
   });
 

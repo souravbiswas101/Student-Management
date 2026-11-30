@@ -1,6 +1,6 @@
 # EduTrack API
 
-Node.js + Express + SQLite (`node:sqlite`, built in). Login is
+Node.js + Express + **Supabase Postgres** (via `pg`). Login is
 **Firebase Authentication** (email/password); the API checks the Firebase
 ID token and keeps role / department / access in its own `users` table
 (linked by `users.firebase_uid`).
@@ -43,33 +43,50 @@ npm start          # http://0.0.0.0:3000/api
 npm test           # API tests
 ```
 
-Data is stored in `backend/data/edutrack.db`. Set `FIREBASE_SERVICE_ACCOUNT`
-(in `backend/.env`) for full Firebase account management.
+Data is stored in Supabase: set `DATABASE_URL` in `backend/.env` (see
+below) — the server won't start without it. Set `FIREBASE_SERVICE_ACCOUNT`
+for full Firebase account management. `npm test` needs no Supabase: it
+runs on PGlite, a real Postgres inside the test process.
 
 | Env | Default |
 |---|---|
 | `PORT` | `3000` |
 | `FIREBASE_SERVICE_ACCOUNT` | optional — service account JSON (raw or base64). Without it: **basic mode** (`/api/health` shows `"firebase": "basic"`): login, sign-up, adding teachers/admins and access on/off work; an admin can't change another user's password or login email, and deleted accounts stay in Firebase |
 | `FIREBASE_PROJECT_ID` / `FIREBASE_WEB_API_KEY` | default: this app's Firebase project |
-| `DATA_DIR` / `DB_FILE` | `backend/data` / `data/edutrack.db` |
-| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | unset → local file. Set → permanent Turso database (required on Vercel) |
+| `DATABASE_URL` | **required** — Supabase Postgres connection string |
+| `DATABASE_CA_CERT` | optional — Supabase's SSL certificate (PEM, `\n` for line breaks). Set → the server certificate is verified |
 | `API_KEY` | unset → off. Set → every request except `/health` needs `X-API-Key` |
 
-### Deploying on Vercel (permanent data on Turso)
+### Database: Supabase
 
-Vercel can only write to `/tmp`, which is wiped often, so data lives on
-[Turso](https://turso.tech) (hosted SQLite, free tier). Create a database
-in the **AWS Mumbai (ap-south-1)** region (same as Vercel `bom1`), create a
-token, then in Vercel → Settings → Environment Variables set
-`TURSO_DATABASE_URL` (`libsql://…turso.io`), `TURSO_AUTH_TOKEN`,
-`FIREBASE_SERVICE_ACCOUNT` and `API_KEY`, and redeploy. Tables and the seed are created on
-first start. `GET /api/health` shows `"storage": "turso"`.
+1. [supabase.com](https://supabase.com) → New project, region **South Asia
+   (Mumbai)** (same as Vercel `bom1`). Save the database password.
+2. Project → **Connect** (or Project Settings → Database) → Connection
+   string → **Transaction pooler** (port 6543, works well with Vercel). It
+   looks like
+   `postgresql://postgres.<ref>:<password>@aws-0-ap-south-1.pooler.supabase.com:6543/postgres`.
+3. Put it in `backend/.env` as `DATABASE_URL=…` (local), and on Vercel →
+   Settings → Environment Variables as `DATABASE_URL` (with
+   `FIREBASE_SERVICE_ACCOUNT` and `API_KEY`), then redeploy.
 
-`src/turso.js` talks to Turso over HTTPS with no npm packages and keeps the
-same synchronous API as `node:sqlite`, so routes are unchanged.
-Tests use an in-memory fake Firebase (`test/fake-firebase.js`).
-`npm test` runs every test twice: on local SQLite and through the Turso
-adapter (against `test/fake-turso.js`).
+Tables and the Psychology seed are created on first start; `GET
+/api/health` shows `"storage": "supabase"`. Row level security is on for
+every table with no policies, so Supabase's public REST API (anon key)
+can't read them — only the backend (database owner) can.
+
+`src/postgres.js` keeps the small synchronous API the routes use
+(`db.prepare(sql).get/all/run`, `?` placeholders) and runs `pg` in a
+worker thread (`src/pg-worker.js`). Tests use an in-memory fake Firebase
+(`test/fake-firebase.js`) and PGlite.
+
+To keep cold starts fast, the database remembers what was done in a `meta`
+table: `schema_version` (`SCHEMA_VERSION` in `src/db.js`) and `seed_hash` (a hash of the seed files).
+A known database costs one query for each instead of re-running everything.
+When you change the schema, bump `SCHEMA_VERSION` and write the change so
+it also works on an existing database (`ALTER TABLE … ADD COLUMN IF NOT EXISTS`).
+
+Request bodies are limited to 4.5 MB (Vercel's limit). Uploaded files go as
+base64, so a file can be about 3 MB; the app refuses bigger ones.
 
 ## Adding more departments (up to all 34)
 
@@ -82,7 +99,9 @@ file like:
   "courses": [ { "code": "CSE 101", "title": "…", "credit": 3, "semester": 1, "marks": 100 } ] }
 ```
 
-and restart. Existing courses are never overwritten by the seed. Then
+and restart. The seed runs again only when a seed file changes (so a
+department the main admin deleted doesn't come back on every restart).
+Existing courses are never overwritten by the seed. Then
 open the app → "Set up admin for …" to create that department's admin.
 The syllabus can also be uploaded later from the app as CSV.
 

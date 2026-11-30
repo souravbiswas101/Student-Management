@@ -2,7 +2,7 @@ const path = require('node:path');
 const { readXlsx, readDocx } = require('./office');
 const { readPdf } = require('./pdf');
 const {
-  parseCsvRows, normalizeCode, parseDay, parseTime, parseDate, parseExamType, DAYS,
+  parseCsvRows, normalizeCode, parseDay, parseTime, parseDate, parseExamType, DAYS, dhakaYear,
 } = require('../model');
 const { bad } = require('../errors');
 
@@ -570,7 +570,7 @@ function convertFile(kind, fileName, buf, { teachers = [] } = {}) {
   const ctx = { matchTeacher: teacherMatcher(teachers), day: null };
   if (kind === 'exams') {
     // Headings above the table: "Mid Term Examination 2026", a common exam time.
-    ctx.year = Number(lines.join(' ').match(/\b(20\d{2})\b/)?.[1]) || new Date().getFullYear();
+    ctx.year = Number(lines.join(' ').match(/\b(20\d{2})\b/)?.[1]) || dhakaYear();
     for (const l of lines.slice(0, 15)) {
       if (!CODE_RE.test(l)) {
         ctx.type = ctx.type ?? parseExamType(l);

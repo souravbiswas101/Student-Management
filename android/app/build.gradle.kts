@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.student_management_app"
+    namespace = "com.edutrack.app"
     // flutter_local_notifications needs Android API 37+
     compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
@@ -18,8 +18,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.student_management_app"
+        // Must match the Android app registered in Firebase (google-services.json).
+        applicationId = "com.edutrack.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -33,11 +33,28 @@ android {
         multiDexEnabled = true
     }
 
+    // Release signing from android/key.properties (see key.properties.example).
+    val keyPropsFile = rootProject.file("key.properties")
+    if (keyPropsFile.exists()) {
+        val keyProps = java.util.Properties().apply { load(keyPropsFile.inputStream()) }
+        signingConfigs {
+            create("release") {
+                keyAlias = keyProps["keyAlias"] as String
+                keyPassword = keyProps["keyPassword"] as String
+                storeFile = file(keyProps["storeFile"] as String)
+                storePassword = keyProps["storePassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keyPropsFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                // Fall back to debug signing when key.properties is missing
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

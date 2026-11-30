@@ -48,7 +48,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       firstDate: DateTime(now.year - 1),
       lastDate: DateTime(now.year + 3),
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked != null && mounted) setState(() => _date = picked);
   }
 
   Future<void> _pickTime({required bool start}) async {
@@ -56,7 +56,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       context: context,
       initialTime: TimeUtils.toTimeOfDay(start ? _start : _end),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       final m = TimeUtils.fromTimeOfDay(picked);
       start ? _start = m : _end = m;

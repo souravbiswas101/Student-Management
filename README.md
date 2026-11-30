@@ -23,7 +23,7 @@ More departments are added as JSON files — see `backend/README.md`.
 ## Run
 
 ```bash
-# 1. Server (on your computer)
+# 1. Server (on your computer) — needs DATABASE_URL (Supabase) in backend/.env
 cd backend && npm install && npm start
 
 # 2. App — Android emulator reaches the computer at 10.0.2.2
@@ -36,9 +36,21 @@ flutter run --dart-define=API_URL=http://192.168.0.105:3000/api
 First time: open the app → **Set up admin for Department of Psychology** →
 add teachers → build or upload the routine → add exams.
 
+## Android release build
+
+- Package name (applicationId): `com.edutrack.app`. It must match the
+  Android app in Firebase (`android/app/google-services.json`).
+- Signing: copy `android/key.properties.example` to `android/key.properties`
+  and fill it in. Without it, release builds are signed with the debug key.
+  `key.properties` and `*.jks` are gitignored — never commit them.
+
+```bash
+flutter build apk --release --dart-define-from-file=.env
+```
+
 ## Structure
 ```
-backend/     Express API, SQLite, JWT, seed/departments/*.json, tests
+backend/     Express API, Supabase Postgres, Firebase login, seed/departments/*.json, tests
 lib/
 ├── core/        constants (API_URL), api client, theme, routes, utils, widgets
 ├── data/        models, repositories (REST + offline cache), services

@@ -1,0 +1,10 @@
+# Release signing. Copy to android/key.properties (gitignored) and fill in.
+# Make a keystore once with:
+#   keytool -genkey -v -keystore ~/edutrack-release.jks -keyalg RSA \
+#     -keysize 2048 -validity 10000 -alias edutrack
+# Without android/key.properties, release builds are signed with the debug key.
+storePassword=
+keyPassword=
+keyAlias=edutrack
+# Absolute path, or relative to android/app/
+storeFile=/Users/you/edutrack-release.jks

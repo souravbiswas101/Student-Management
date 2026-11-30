@@ -72,6 +72,7 @@ class EduTrackApp extends StatelessWidget {
             courses: context.read<CourseProvider>(),
             schedules: context.read<ScheduleProvider>(),
             exams: context.read<ExamProvider>(),
+            watchAppLifecycle: true,
           ),
         ),
         ChangeNotifierProvider(

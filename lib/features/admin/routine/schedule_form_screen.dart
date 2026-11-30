@@ -71,7 +71,7 @@ class _ScheduleFormScreenState extends State<ScheduleFormScreen> {
       context: context,
       initialTime: TimeUtils.toTimeOfDay(start ? _start : _end),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       final m = TimeUtils.fromTimeOfDay(picked);
       if (start) {

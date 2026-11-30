@@ -6,6 +6,10 @@ const { bad } = require('./errors');
 const { HttpError } = require('./errors');
 const { tx } = require('./db');
 
+/** Request body limit — matches Vercel's 4.5 MB function payload limit. */
+const MAX_BODY = '4.5mb';
+const TOO_BIG = 'The file is too big (max about 3 MB). Split it or remove extra pages, then try again.';
+
 /**
  * Builds the API. Every route below /api (except /api/auth/*) needs a
  * Firebase ID token, and only sees data of the logged-in user's department.
@@ -33,7 +37,10 @@ function createApp(db, config) {
       next();
     });
   }
-  app.use(express.json({ limit: '25mb' })); // files come in as base64
+  // Files come in as base64 (+33%). Vercel refuses request bodies over
+  // 4.5 MB before they reach us, so a file can be about 3 MB at most; the
+  // app checks that too (csv_upload_screen.dart → maxUploadBytes).
+  app.use(express.json({ limit: MAX_BODY }));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, storage: config.storage ?? 'local', firebase: config.firebaseMode ?? 'full' }));
 
@@ -96,7 +103,7 @@ function createApp(db, config) {
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
     if (err.type === 'entity.too.large') {
-      return res.status(413).json({ error: 'The file is too big (max about 18 MB).' });
+      return res.status(413).json({ error: TOO_BIG });
     }
     if (err.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'Invalid JSON body.' });
@@ -104,7 +111,8 @@ function createApp(db, config) {
     if (err instanceof HttpError) {
       return res.status(err.status).json({ error: err.message, details: err.details });
     }
-    if (String(err.code).startsWith('ERR_SQLITE') && /constraint/i.test(err.message)) {
+    // Postgres SQLSTATE class 23 = a unique / foreign key / check rule.
+    if (err.isDbError && String(err.code).startsWith('23')) {
       return res.status(409).json({ error: 'This conflicts with existing data.' });
     }
     console.error(err);
@@ -114,4 +122,4 @@ function createApp(db, config) {
   return app;
 }
 
-module.exports = { createApp };
+module.exports = { createApp, TOO_BIG };

@@ -1,6 +1,6 @@
 const express = require('express');
 const { requireRole } = require('../auth');
-const { bad, notFound } = require('../errors');
+const { bad, conflict, notFound } = require('../errors');
 const { tx } = require('../db');
 const { splitRange } = require('../importers');
 const { newId, toExam, str, normalizeCode, parseExam, parseExamType, parseCsv } = require('../model');
@@ -17,6 +17,17 @@ module.exports = function examRoutes(db) {
     return { id, dept, ...e, courseCode: course.code };
   }
 
+  /** A course has one mid and one final (same rule as the upload). */
+  function ensureNoOtherExam(e) {
+    const other = db
+      .prepare('SELECT 1 FROM exams WHERE department_id = ? AND course_code = ? AND type = ? AND id != ?')
+      .get(e.dept, e.courseCode, e.type, e.id);
+    if (other) {
+      const label = e.type === 'mid' ? 'mid-term' : 'final';
+      throw conflict(`${e.courseCode} already has a ${label} exam. Edit that one instead.`);
+    }
+  }
+
   // Optional: ?courseCode=PSY%20102
   r.get('/', (req, res) => {
     const rows = db
@@ -28,6 +39,7 @@ module.exports = function examRoutes(db) {
 
   r.post('/', requireRole('admin'), (req, res) => {
     const e = toRow(req.body, req.user.department_id, str(req.body.id) || newId('exm'));
+    ensureNoOtherExam(e);
     db.prepare(
       `INSERT INTO exams (id, department_id, course_code, type, date, start_minutes, end_minutes, room, note)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -41,6 +53,7 @@ module.exports = function examRoutes(db) {
       .get(req.params.id, req.user.department_id);
     if (!old) throw notFound('Exam not found.');
     const e = toRow(req.body, req.user.department_id, old.id);
+    ensureNoOtherExam(e);
     db.prepare(
       `UPDATE exams SET course_code = ?, type = ?, date = ?, start_minutes = ?, end_minutes = ?, room = ?, note = ?
         WHERE id = ?`,

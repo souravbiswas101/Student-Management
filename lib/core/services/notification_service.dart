@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -23,6 +22,33 @@ class WeeklyReminder {
   final String body;
 }
 
+/// The routine's times are Bangladesh times (Asia/Dhaka, UTC+6). Alarms
+/// are scheduled in this zone, so they ring at the right moment even when
+/// the phone's own time zone is set to something else (e.g. UTC, or the
+/// phone reports a zone the timezone database doesn't know).
+const String routineTimeZone = 'Asia/Dhaka';
+
+/// The next time after [now] that falls on [day] at [minutes] past
+/// midnight, in [now]'s time zone.
+tz.TZDateTime nextWeeklyInstance(WeekDay day, int minutes, tz.TZDateTime now) {
+  final h = minutes ~/ 60;
+  final m = minutes % 60;
+  var date = tz.TZDateTime(now.location, now.year, now.month, now.day, h, m);
+  while (date.weekday != day.dateTimeWeekday || !date.isAfter(now)) {
+    // Build the next day from its date (not +24h), so the wall-clock
+    // time stays right in zones with daylight saving.
+    date = tz.TZDateTime(
+      now.location,
+      date.year,
+      date.month,
+      date.day + 1,
+      h,
+      m,
+    );
+  }
+  return date;
+}
+
 /// Shows class reminders. The real one uses Android notifications;
 /// tests use [FakeNotificationService].
 abstract class NotificationService {
@@ -42,6 +68,7 @@ class LocalNotificationService implements NotificationService {
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _ready = false;
   bool _exact = false;
+  late tz.Location _zone;
 
   static const _details = NotificationDetails(
     android: AndroidNotificationDetails(
@@ -70,12 +97,7 @@ class LocalNotificationService implements NotificationService {
   Future<void> init() async {
     if (!_supported || _ready) return;
     tzdata.initializeTimeZones();
-    try {
-      final info = await FlutterTimezone.getLocalTimezone();
-      tz.setLocalLocation(tz.getLocation(info.identifier));
-    } catch (_) {
-      tz.setLocalLocation(tz.getLocation('Asia/Dhaka'));
-    }
+    _zone = tz.getLocation(routineTimeZone);
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -108,7 +130,11 @@ class LocalNotificationService implements NotificationService {
         id: id++,
         title: r.title,
         body: r.body,
-        scheduledDate: _nextInstance(r.day, r.minutes),
+        scheduledDate: nextWeeklyInstance(
+          r.day,
+          r.minutes,
+          tz.TZDateTime.now(_zone),
+        ),
         notificationDetails: _details,
         androidScheduleMode: _exact
             ? AndroidScheduleMode.exactAllowWhileIdle
@@ -128,22 +154,6 @@ class LocalNotificationService implements NotificationService {
       body: 'This is how your class alarm will sound.',
       notificationDetails: _details,
     );
-  }
-
-  tz.TZDateTime _nextInstance(WeekDay day, int minutes) {
-    final now = tz.TZDateTime.now(tz.local);
-    var date = tz.TZDateTime(
-      tz.local,
-      now.year,
-      now.month,
-      now.day,
-      minutes ~/ 60,
-      minutes % 60,
-    );
-    while (date.weekday != day.dateTimeWeekday || !date.isAfter(now)) {
-      date = date.add(const Duration(days: 1));
-    }
-    return date;
   }
 }
 

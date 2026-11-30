@@ -187,4 +187,47 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(store.getString('cache/courses'), isNull);
   });
+
+  test(
+    'DataSync reloads when the app comes back (at most once a minute)',
+    () async {
+      var now = DateTime(2026, 11, 30, 9);
+      final repos = AppRepositories.api(auth.client, cache: store);
+      final courses = CourseProvider(repos.courses);
+      final sync = DataSync(
+        auth: auth,
+        repositories: repos,
+        users: UserProvider(repos.users),
+        teachers: TeacherProvider(repos.teachers),
+        courses: courses,
+        schedules: ScheduleProvider(repos.schedules),
+        exams: ExamProvider(repos.exams),
+        clock: () => now,
+      );
+      addTearDown(sync.dispose);
+
+      await sync.onAppResumed(); // logged out: nothing to load
+      expect(server.requests, isEmpty);
+
+      await auth.signIn(
+        email: 'sadia@psy.edu',
+        password: 'study12',
+        role: UserRole.student,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await sync.reloadAll();
+      final afterLogin = server.requests.length;
+
+      now = now.add(const Duration(seconds: 20));
+      await sync.onAppResumed(); // just loaded: skip
+      expect(server.requests.length, afterLogin);
+
+      now = now.add(const Duration(minutes: 2));
+      await sync.onAppResumed(); // admin may have changed the routine
+      expect(
+        server.requests.skip(afterLogin).map((r) => r.url.path),
+        containsAll(['/api/courses', '/api/schedules', '/api/exams']),
+      );
+    },
+  );
 }

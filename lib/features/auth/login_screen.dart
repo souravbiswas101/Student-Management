@@ -66,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     if (d != null) {
       await auth.selectDepartment(d);
-      setState(() => _error = null);
+      if (mounted) setState(() => _error = null);
     }
   }
 

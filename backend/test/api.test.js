@@ -2,7 +2,10 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const { openDb, openTurso, seedDepartments } = require('../src/db');
+const { openTestDb, initDb, seedDepartments, getMeta, SCHEMA_VERSION } = require('../src/db');
+const { databaseConfig } = require('../src/bootstrap');
+const { toPgParams } = require('../src/postgres');
+const { parseDate, dhakaYear } = require('../src/model');
 const { createApp } = require('../src/app');
 const { fakeFirebase } = require('./fake-firebase');
 
@@ -10,24 +13,11 @@ const firebase = fakeFirebase();
 
 let server;
 let base;
-let fakeTurso;
 let db;
 
-/** TEST_TURSO=1 runs every test against the Turso adapter (fake server). */
-async function openTestDb() {
-  if (!process.env.TEST_TURSO) return openDb(':memory:');
-  fakeTurso = spawn(process.execPath, [path.join(__dirname, 'fake-turso.js')], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const url = await new Promise((resolve) => {
-    fakeTurso.stdout.on('data', (d) => {
-      const m = /READY (\S+)/.exec(String(d));
-      if (m) resolve(m[1]);
-    });
-  });
-  return openTurso(url, 'test-token');
-}
-
 before(async () => {
-  db = await openTestDb();
+  // A real Postgres (PGlite) in memory: same SQL as Supabase.
+  db = openTestDb();
   seedDepartments(db);
   const app = createApp(db, { firebase });
   await new Promise((resolve) => {
@@ -38,7 +28,7 @@ before(async () => {
 
 after(() => {
   server.close();
-  fakeTurso?.kill();
+  db.close();
 });
 
 async function call(method, path, { token, body, dept } = {}) {
@@ -217,6 +207,31 @@ test('exams: admin adds mid and final; search by course code shows them', async 
   assert.equal(s.body.courses.length, 1);
   assert.deepEqual(s.body.courses[0].exams.map((e) => e.type), ['mid', 'final']);
   assert.equal(s.body.courses[0].classes.length, 1);
+});
+
+test('a course has one mid and one final: second one is 409 (POST and PUT)', async () => {
+  const exam = (courseCode, type) => ({ courseCode, type, date: '2026-12-20', start: '10:00', end: '12:00', room: 'Hall 2' });
+
+  // POST: PSY 112 already has a mid (previous test), in any spelling.
+  const dupPost = await call('POST', '/exams', { token: state.admin, body: exam('psy-112', 'Mid Term') });
+  assert.equal(dupPost.status, 409, JSON.stringify(dupPost.body));
+  assert.match(dupPost.body.error, /PSY 112 already has a mid-term exam/);
+
+  // PUT: moving another course's mid onto PSY 112 is refused too.
+  const other = await call('POST', '/exams', { token: state.admin, body: exam('PSY 102', 'mid') });
+  assert.equal(other.status, 201, JSON.stringify(other.body));
+  const dupPut = await call('PUT', `/exams/${other.body.id}`, { token: state.admin, body: exam('PSY 112', 'mid') });
+  assert.equal(dupPut.status, 409);
+  const unchanged = await call('GET', '/exams?courseCode=PSY 102', { token: state.admin });
+  assert.equal(unchanged.body.length, 1);
+
+  // Editing an exam in place (same course + type) is still fine.
+  const mid = (await call('GET', '/exams?courseCode=PSY 112', { token: state.admin })).body.find((e) => e.type === 'mid');
+  const edit = await call('PUT', `/exams/${mid.id}`, { token: state.admin, body: { ...exam('PSY 112', 'mid'), date: '2026-12-11' } });
+  assert.equal(edit.status, 200, JSON.stringify(edit.body));
+  assert.equal(edit.body.date, '2026-12-11');
+
+  assert.equal((await call('DELETE', `/exams/${other.body.id}`, { token: state.admin })).status, 204);
 });
 
 test('search by teacher name returns their full routine', async () => {
@@ -479,4 +494,119 @@ test('deleting a teacher removes the Firebase login; a leftover login is taken o
   assert.equal(t.status, 201, JSON.stringify(t.body));
   assert.equal((await login({ email: 'stranger@x.com', password: 'secret1' })).status, 401);
   assert.equal((await login({ email: 'stranger@x.com', password: 'admin99', role: 'teacher' })).status, 200);
+});
+
+test('/auth/setup: two requests at the same time make only one main admin', async () => {
+  // A fresh server whose Firebase is slow, so both requests pass the
+  // first "no admin yet" check before either saves its account.
+  const fb = fakeFirebase();
+  const createUser = fb.createUser;
+  fb.createUser = async (args) => {
+    await new Promise((r) => setTimeout(r, 30));
+    return createUser(args);
+  };
+  const fresh = openTestDb();
+  seedDepartments(fresh);
+  const srv = createApp(fresh, { firebase: fb, logRequests: false }).listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const url = `http://127.0.0.1:${srv.address().port}/api/auth/setup`;
+  const setup = (email) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Admin', email, password: 'secret1', departmentCode: 'PSY' }),
+    }).then((r) => r.status);
+  try {
+    const statuses = (await Promise.all([setup('a@psy.edu'), setup('b@psy.edu')])).sort();
+    assert.deepEqual(statuses, [201, 409]);
+    assert.equal(fresh.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get().n, 1);
+    // The loser's Firebase login is removed again.
+    assert.equal(fb.users.size, 1);
+    // And once an admin exists, setup stays closed.
+    assert.equal(await setup('c@psy.edu'), 409);
+  } finally {
+    srv.close();
+    fresh.close();
+  }
+});
+
+test('a known database skips schema and seed at start (one query each)', () => {
+  assert.equal(getMeta(db, 'schema_version'), SCHEMA_VERSION);
+  assert.ok(getMeta(db, 'seed_hash'));
+  let calls = 0;
+  const counting = {
+    exec: (sql) => { calls++; return db.exec(sql); },
+    prepare: (sql) => { calls++; return db.prepare(sql); },
+  };
+  initDb(counting);
+  assert.equal(calls, 1);
+  calls = 0;
+  assert.equal(seedDepartments(counting), false);
+  assert.equal(calls, 1);
+
+  // A new / changed seed file is still loaded.
+  const dir = require('node:fs').mkdtempSync(path.join(require('node:os').tmpdir(), 'seed-'));
+  require('node:fs').writeFileSync(path.join(dir, 'tst.json'), JSON.stringify({
+    code: 'TSTX', name: 'Seed Test', courses: [{ code: 'TST 101', title: 'T', credit: 3, semester: 1 }],
+  }));
+  assert.equal(seedDepartments(db, dir), true);
+  assert.ok(db.prepare("SELECT 1 FROM departments WHERE code = 'TSTX'").get());
+  assert.equal(seedDepartments(db, dir), false);
+  // Clean up so other runs see the normal seed.
+  const id = db.prepare("SELECT id FROM departments WHERE code = 'TSTX'").get().id;
+  db.prepare('DELETE FROM courses WHERE department_id = ?').run(id);
+  db.prepare('DELETE FROM departments WHERE id = ?').run(id);
+});
+
+test('DATABASE_URL is checked at start', () => {
+  assert.throws(() => databaseConfig({}), /DATABASE_URL is not set/);
+  assert.throws(() => databaseConfig({ DATABASE_URL: 'libsql://db.turso.io' }), /must start with postgresql:\/\//);
+  assert.throws(
+    () => databaseConfig({ DATABASE_URL: 'postgresql://postgres.abc:[YOUR-PASSWORD]@aws-0-ap-south-1.pooler.supabase.com:6543/postgres' }),
+    /\[YOUR-PASSWORD\]/,
+  );
+  const url = 'postgresql://postgres.abc:pw@aws-0-ap-south-1.pooler.supabase.com:6543/postgres';
+  assert.deepEqual(databaseConfig({ DATABASE_URL: ` ${url} ` }), { url, ca: null });
+});
+
+test('? placeholders become $1, $2 … (not inside quotes)', () => {
+  assert.equal(
+    toPgParams("SELECT * FROM users WHERE role = 'a?b' AND id = ? AND email = ?"),
+    "SELECT * FROM users WHERE role = 'a?b' AND id = $1 AND email = $2",
+  );
+});
+
+test('case-insensitive codes and emails (citext), constraint errors are 409', async () => {
+  const c = await call('GET', '/courses/psy-102', { token: state.admin });
+  assert.equal(c.status, 200);
+  assert.equal(c.body.code, 'PSY 102');
+  const dup = await call('POST', '/auth/register', {
+    body: { name: 'Again', email: 'ADMIN@PSY.EDU', password: 'secret1', departmentId: state.deptId },
+  });
+  assert.equal(dup.status, 409);
+  // A raw unique-key clash from Postgres also comes back as 409.
+  const withExam = new Set((await call('GET', '/exams', { token: state.admin })).body.map((e) => e.courseCode));
+  const free = (await call('GET', '/courses', { token: state.admin })).body.find((x) => !withExam.has(x.code)).code;
+  const exam = (type) => ({ id: 'dup-id', courseCode: free, type, date: '2026-12-01', start: '9:00', end: '10:00' });
+  const first = await call('POST', '/exams', { token: state.admin, body: exam('mid') });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const sameId = await call('POST', '/exams', { token: state.admin, body: exam('final') });
+  assert.equal(sameId.status, 409);
+  assert.equal(sameId.body.error, 'This conflicts with existing data.');
+  assert.equal((await call('DELETE', '/exams/dup-id', { token: state.admin })).status, 204);
+});
+
+test('dates without a year use the year in Bangladesh, not the server (UTC)', () => {
+  // 31 Dec 2026 20:00 UTC is already 1 Jan 2027, 02:00 in Dhaka.
+  const newYearInDhaka = new Date(Date.UTC(2026, 11, 31, 20, 0));
+  assert.equal(dhakaYear(newYearInDhaka), 2027);
+  assert.equal(dhakaYear(new Date(Date.UTC(2026, 11, 31, 17, 59))), 2026);
+  assert.equal(parseDate('15 Jan', dhakaYear(newYearInDhaka)), '2027-01-15');
+});
+
+test('bodies over the Vercel limit get a clear 413', async () => {
+  const big = 'A'.repeat(5 * 1024 * 1024);
+  const r = await call('POST', '/import/convert', { token: state.admin, body: { kind: 'routine', fileName: 'x.csv', data: big } });
+  assert.equal(r.status, 413);
+  assert.match(r.body.error, /max about 3 MB/);
 });

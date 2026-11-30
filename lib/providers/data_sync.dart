@@ -13,6 +13,12 @@ import 'user_provider.dart';
 /// Loads the department's data from the server when someone logs in,
 /// and clears it (plus the offline copy) when they log out.
 /// Screens call [reloadAll] for pull-to-refresh.
+///
+/// Teachers and students would otherwise keep the offline copy until they
+/// pull to refresh, so a routine the admin changed meanwhile (and the class
+/// alarms built from it) stayed old. The app therefore reloads when it
+/// comes back to the foreground ([onAppResumed]), at most once per
+/// [resumeReloadAfter].
 class DataSync extends ChangeNotifier {
   DataSync({
     required this.auth,
@@ -22,10 +28,21 @@ class DataSync extends ChangeNotifier {
     required this.courses,
     required this.schedules,
     required this.exams,
-  }) {
+    bool watchAppLifecycle = false,
+    DateTime Function()? clock,
+  }) : _now = clock ?? DateTime.now {
     auth.addListener(_onAuthChanged);
     _onAuthChanged();
+    if (watchAppLifecycle) {
+      _lifecycle = AppLifecycleListener(onResume: onAppResumed);
+    }
   }
+
+  static const resumeReloadAfter = Duration(minutes: 1);
+
+  final DateTime Function() _now;
+  AppLifecycleListener? _lifecycle;
+  DateTime? _lastReload;
 
   final AuthProvider auth;
   final AppRepositories repositories;
@@ -48,9 +65,18 @@ class DataSync extends ChangeNotifier {
     exams,
   ].map((p) => p.error).nonNulls.firstOrNull;
 
+  /// The app came back to the foreground: get the admin's latest changes.
+  Future<void> onAppResumed() async {
+    if (auth.currentUser == null || _busy) return;
+    final last = _lastReload;
+    if (last != null && _now().difference(last) < resumeReloadAfter) return;
+    await reloadAll();
+  }
+
   Future<void> reloadAll() async {
     final user = auth.currentUser;
     if (user == null) return;
+    _lastReload = _now();
     _busy = true;
     notifyListeners();
     try {
@@ -63,9 +89,11 @@ class DataSync extends ChangeNotifier {
       ]);
     } finally {
       _busy = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
+
+  bool _disposed = false;
 
   void _onAuthChanged() {
     // Reload when someone logs in/out, or the main admin opens another
@@ -104,6 +132,8 @@ class DataSync extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _lifecycle?.dispose();
     auth.removeListener(_onAuthChanged);
     super.dispose();
   }

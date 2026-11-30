@@ -8,10 +8,12 @@
 class ApiConfig {
   ApiConfig._();
 
-  static const String defaultBaseUrl = String.fromEnvironment(
-    'API_URL',
-    defaultValue: 'https://student-management-psi-lime.vercel.app/api',
-  );
+  static const String _apiUrlFromEnv = String.fromEnvironment('API_URL');
+
+  /// An empty `API_URL=` in .env also falls back to the live server.
+  static const String defaultBaseUrl = _apiUrlFromEnv == ''
+      ? 'https://student-management-psi-lime.vercel.app/api'
+      : _apiUrlFromEnv;
 
   /// Sent as "X-API-Key" when the backend has API_KEY set.
   /// Comes from `.env` via `--dart-define-from-file=.env`.

@@ -1,11 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { openDb, openTurso, seedDepartments } = require('./db');
+const { openDb, seedDepartments } = require('./db');
 const { createApp } = require('./app');
 const { createFirebase, parseServiceAccount, DEFAULT_PROJECT } = require('./firebase');
-
-/** True when running as a Vercel serverless function. */
-const onVercel = Boolean(process.env.VERCEL);
 
 /**
  * Loads backend/.env (if present) into process.env. Values already set in
@@ -16,16 +13,6 @@ function loadEnvFile() {
   if (fs.existsSync(file) && typeof process.loadEnvFile === 'function') {
     process.loadEnvFile(file);
   }
-}
-
-/**
- * On Vercel the project folder is read-only — only /tmp can be written.
- * NOTE: /tmp is wiped whenever Vercel starts a fresh instance, so SQLite
- * data there is NOT permanent.
- */
-function dataDir() {
-  if (process.env.DATA_DIR) return process.env.DATA_DIR;
-  return onVercel ? '/tmp/edutrack' : path.join(__dirname, '..', 'data');
 }
 
 /**
@@ -48,33 +35,38 @@ function loadFirebase() {
 }
 
 /**
- * Turso (permanent) when TURSO_DATABASE_URL is set, otherwise a local
- * SQLite file. On Vercel a local file lives in /tmp and is wiped often,
- * so Turso is required there.
+ * Reads and checks DATABASE_URL (Supabase → Project Settings → Database →
+ * Connection string → "Transaction pooler", port 6543). Throws a clear
+ * message when it is missing or not a Postgres URL.
  */
-function openDatabase(dir) {
-  const url = process.env.TURSO_DATABASE_URL;
-  if (url) return openTurso(url, process.env.TURSO_AUTH_TOKEN);
-  if (onVercel) {
-    throw new Error('TURSO_DATABASE_URL is not set. Add TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in Vercel → Settings → Environment Variables, then redeploy.');
+function databaseConfig(env) {
+  const url = (env.DATABASE_URL ?? '').trim();
+  if (!url) {
+    throw new Error('DATABASE_URL is not set. Copy the Supabase connection string (Project Settings → Database → Connection string → Transaction pooler) into backend/.env, and on Vercel into Settings → Environment Variables.');
   }
-  return openDb(process.env.DB_FILE ?? path.join(dir, 'edutrack.db'));
+  if (!/^postgres(ql)?:\/\/[^/\s]+/i.test(url)) {
+    throw new Error(`DATABASE_URL must start with postgresql:// (got "${url.slice(0, 20)}…").`);
+  }
+  if (/\[YOUR-PASSWORD\]/i.test(url)) {
+    throw new Error('DATABASE_URL still contains [YOUR-PASSWORD] — put the database password in its place.');
+  }
+  const ca = (env.DATABASE_CA_CERT ?? '').trim().replace(/\\n/g, '\n') || null;
+  return { url, ca };
 }
 
 /** Opens the database, seeds departments and returns the Express app. */
 function buildApp() {
   loadEnvFile();
-  const dir = dataDir();
-  fs.mkdirSync(dir, { recursive: true });
+  const { url, ca } = databaseConfig(process.env);
   const config = {
     firebase: loadFirebase(),
     apiKey: process.env.API_KEY || null,
-    storage: process.env.TURSO_DATABASE_URL ? 'turso' : 'local',
+    storage: 'supabase',
     firebaseMode: process.env.FIREBASE_SERVICE_ACCOUNT ? 'full' : 'basic',
   };
-  const db = openDatabase(dir);
+  const db = openDb(url, { ca });
   seedDepartments(db);
   return createApp(db, config);
 }
 
-module.exports = { buildApp, loadEnvFile };
+module.exports = { buildApp, loadEnvFile, databaseConfig };
