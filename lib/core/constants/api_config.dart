@@ -1,15 +1,16 @@
 /// Where the EduTrack backend runs.
 ///
-/// Default `10.0.2.2` is "this computer" as seen from the Android emulator.
-/// On a real phone, change it inside the app (bug button → Server address),
-/// or build with your computer's Wi-Fi IP, e.g.
-/// `flutter build apk --dart-define=API_URL=http://192.168.0.105:3000/api`
+/// Default is the live server on Vercel, so a build without
+/// `--dart-define-from-file=.env` still works on a phone. For a local
+/// server, change it inside the app (bug button → Server address), or build
+/// with e.g. `--dart-define=API_URL=http://192.168.0.105:3000/api`
+/// (`http://10.0.2.2:3000/api` is "this computer" on the Android emulator).
 class ApiConfig {
   ApiConfig._();
 
   static const String defaultBaseUrl = String.fromEnvironment(
     'API_URL',
-    defaultValue: 'http://10.0.2.2:3000/api',
+    defaultValue: 'https://student-management-psi-lime.vercel.app/api',
   );
 
   /// Sent as "X-API-Key" when the backend has API_KEY set.
