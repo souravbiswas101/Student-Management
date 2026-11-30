@@ -12,6 +12,10 @@ class ApiConfig {
     defaultValue: 'http://10.0.2.2:3000/api',
   );
 
+  /// Sent as "X-API-Key" when the backend has API_KEY set.
+  /// Comes from `.env` via `--dart-define-from-file=.env`.
+  static const String apiKey = String.fromEnvironment('API_KEY');
+
   /// Phone-storage key for an address the user typed in the app.
   static const String storeKey = 'server_url';
 

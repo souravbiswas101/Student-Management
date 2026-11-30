@@ -61,6 +61,9 @@ class ApiClient {
     ).replace(queryParameters: query == null || query.isEmpty ? null : query);
     final request = http.Request(method, uri)
       ..headers['Accept'] = 'application/json';
+    if (ApiConfig.apiKey.isNotEmpty) {
+      request.headers['X-API-Key'] = ApiConfig.apiKey;
+    }
     final sentToken = token;
     if (sentToken != null) {
       request.headers['Authorization'] = 'Bearer $sentToken';

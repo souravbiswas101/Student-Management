@@ -35,6 +35,14 @@ function createApp(db, config) {
   app.use(express.json({ limit: '25mb' })); // files come in as base64
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+  // When API_KEY is set, every other request must send it as "X-API-Key".
+  if (config.apiKey) {
+    app.use('/api', (req, _res, next) => {
+      if (req.method === 'OPTIONS' || req.get('x-api-key') === config.apiKey) return next();
+      next(new HttpError(401, 'Invalid or missing API key.'));
+    });
+  }
   app.use('/api/auth', require('./routes/auth')(db, config));
 
   const api = express.Router();
