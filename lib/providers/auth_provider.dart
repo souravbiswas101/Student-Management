@@ -188,6 +188,34 @@ class AuthProvider extends ChangeNotifier {
     return _openSession(role: role, departmentId: _selected?.id);
   }
 
+  /// "Continue with Google". Returns null when the user closed the Google
+  /// account picker. A student without an account gets one in the chosen
+  /// department. On a brand-new server ([needsSetup]) the first Google
+  /// admin becomes the main admin; after that, teachers and admins must
+  /// have been added by the admin.
+  Future<AppUser?> signInWithGoogle({required UserRole role}) async {
+    final dept = _selected ?? _departments.firstOrNull;
+    final makesAccount =
+        role == UserRole.student || (role == UserRole.admin && _needsSetup);
+    if (makesAccount && dept == null) {
+      throw const ValidationException('Choose your department first.');
+    }
+    if (!await login.signInWithGoogle()) return null;
+    if (makesAccount) {
+      client.tokenProvider = login.idToken;
+      try {
+        await api.googleAccount(role: role, departmentId: dept!.id);
+      } catch (_) {
+        client.tokenProvider = null;
+        await login.signOut();
+        rethrow;
+      }
+    }
+    final user = await _openSession(role: role, departmentId: dept?.id);
+    if (_needsSetup) await refreshStatus();
+    return user;
+  }
+
   Future<AppUser> registerStudent({
     required String name,
     required String email,

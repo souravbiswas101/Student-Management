@@ -610,3 +610,88 @@ test('bodies over the Vercel limit get a clear 413', async () => {
   assert.equal(r.status, 413);
   assert.match(r.body.error, /max about 3 MB/);
 });
+
+test('Continue with Google: student signs up, teacher/admin must already exist', async () => {
+  const google = async (email, name) => firebase.signInWithGoogle(email, name).token;
+
+  // New Google user as student → account in the chosen department.
+  const tok = await google('newstudent@gmail.com', 'Nusrat Jahan');
+  const made = await call('POST', '/auth/google', { token: tok, body: { departmentId: state.deptId } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.equal(made.body.user.role, 'student');
+  assert.equal(made.body.user.name, 'Nusrat Jahan');
+  const s = await call('POST', '/auth/session', { token: tok, body: { role: 'student', departmentId: state.deptId } });
+  assert.equal(s.status, 200);
+  // Calling it again just returns the same account.
+  const again = await call('POST', '/auth/google', { token: tok, body: { departmentId: state.deptId } });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.user.id, made.body.user.id);
+  // Read-only like any student.
+  assert.equal((await call('POST', '/courses', { token: tok, body: { code: 'X 1', title: 'x', credit: 1, semester: 1 } })).status, 403);
+
+  // Unknown Google user trying the teacher login: no account.
+  const stranger = await google('stranger.teacher@gmail.com', 'Who');
+  const t = await call('POST', '/auth/session', { token: stranger, body: { role: 'teacher' } });
+  assert.equal(t.status, 401);
+  assert.match(t.body.error, /no EduTrack account/);
+
+  // A teacher the admin added logs in with Google (same email → same login).
+  const add = await call('POST', '/teachers', {
+    token: state.admin, body: { name: 'G Teacher', email: 'gteacher@gmail.com', password: 'teach123' },
+  });
+  assert.equal(add.status, 201);
+  const gt = await google('gteacher@gmail.com', 'G Teacher');
+  const ok = await call('POST', '/auth/session', { token: gt, body: { role: 'teacher' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.user.role, 'teacher');
+  // /auth/google never turns an existing teacher into a student.
+  const noStudent = await call('POST', '/auth/google', { token: gt, body: { departmentId: state.deptId } });
+  assert.equal(noStudent.body.user.role, 'teacher');
+});
+
+test('Google login links an account made before Firebase (verified email)', async () => {
+  db.prepare(
+    `INSERT INTO users (id, department_id, name, email, password_hash, role, is_active)
+     VALUES ('usr-old-g', ?, 'Old Student', 'oldstudent@gmail.com', 'x', 'student', 1)`,
+  ).run(state.deptId);
+  const tok = firebase.signInWithGoogle('oldstudent@gmail.com', 'Old Student').token;
+  const s = await call('POST', '/auth/session', { token: tok, body: { role: 'student' } });
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  assert.equal(s.body.user.id, 'usr-old-g');
+});
+
+test('Continue with Google as admin: main admin only on a brand-new server', async () => {
+  // This server already has admins: Google can't make another one.
+  const late = firebase.signInWithGoogle('late.admin@gmail.com', 'Late').token;
+  const refused = await call('POST', '/auth/google', { token: late, body: { role: 'admin', departmentId: state.deptId } });
+  assert.equal(refused.status, 401);
+  assert.match(refused.body.error, /no EduTrack account/);
+
+  // A fresh server: the first Google admin becomes the main admin.
+  const fb = fakeFirebase();
+  const fresh = openTestDb();
+  seedDepartments(fresh);
+  const srv = createApp(fresh, { firebase: fb, logRequests: false }).listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const url = `http://127.0.0.1:${srv.address().port}/api`;
+  const post = (p, token, body) => fetch(url + p, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  try {
+    const dept = fresh.prepare("SELECT id FROM departments WHERE code = 'PSY'").get().id;
+    const owner = fb.signInWithGoogle('owner@gmail.com', 'Owner').token;
+    const made = await post('/auth/google', owner, { role: 'admin', departmentId: dept });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    assert.equal(made.body.user.role, 'admin');
+    assert.equal(made.body.user.isSuper, true);
+    assert.equal((await post('/auth/session', owner, { role: 'admin' })).status, 200);
+    // Setup is now closed for everyone else.
+    const second = fb.signInWithGoogle('second@gmail.com', 'Second').token;
+    assert.equal((await post('/auth/google', second, { role: 'admin', departmentId: dept })).status, 401);
+  } finally {
+    srv.close();
+    fresh.close();
+  }
+});

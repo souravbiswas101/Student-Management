@@ -8,7 +8,6 @@ import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/auth/role_select_screen.dart';
 import '../../features/auth/setup_admin_screen.dart';
-import '../../features/debug/debug_screen.dart';
 import '../../features/splash/splash_screen.dart';
 import '../../features/student/student_shell.dart';
 import '../../features/teacher/teacher_shell.dart';
@@ -26,7 +25,6 @@ class AppRoutes {
   static const String teacherHome = '/teacher';
   static const String studentHome = '/student';
   static const String departments = '/departments';
-  static const String debug = '/debug';
 
   /// The main admin starts on the department list.
   static String homeFor(AppUser user) => switch (user.role) {
@@ -44,7 +42,6 @@ class AppRoutes {
         role: settings.arguments as UserRole? ?? UserRole.teacher,
       ),
       register => const RegisterScreen(),
-      debug => const DebugScreen(),
       adminHome => const AdminShell(),
       teacherHome => const TeacherShell(),
       studentHome => const StudentShell(),

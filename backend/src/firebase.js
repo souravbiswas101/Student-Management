@@ -76,7 +76,7 @@ function createFirebase({ serviceAccount = null, projectId, apiKey }, { fetchImp
     return certs.keys;
   }
 
-  /** Returns the token's claims ({ uid, email, authTime }) or throws 401. */
+  /** Returns the token's claims ({ uid, email, emailVerified, name, provider, authTime }) or throws 401. */
   async function verifyIdToken(token) {
     const decoded = jwt.decode(token, { complete: true });
     const kid = decoded?.header?.kid;
@@ -98,7 +98,14 @@ function createFirebase({ serviceAccount = null, projectId, apiKey }, { fetchImp
       throw new HttpError(401, 'Session expired. Please log in again.');
     }
     if (!p.sub) throw new HttpError(401, 'Please log in again.');
-    return { uid: p.sub, email: p.email ?? null, authTime: p.auth_time ?? 0 };
+    return {
+      uid: p.sub,
+      email: p.email ?? null,
+      emailVerified: p.email_verified === true,
+      name: p.name ?? null,
+      provider: p.firebase?.sign_in_provider ?? null,
+      authTime: p.auth_time ?? 0,
+    };
   }
 
   async function accessToken() {

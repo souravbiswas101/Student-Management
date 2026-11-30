@@ -101,6 +101,18 @@ class EduTrackApi {
         }),
       );
 
+  /// After "Continue with Google": makes the account if this Google login
+  /// has none yet — a student, or (first-time setup only) the main admin.
+  Future<AppUser> googleAccount({
+    required UserRole role,
+    required int departmentId,
+  }) async => _userOf(
+    await client.post('/auth/google', {
+      'role': role.name,
+      'departmentId': departmentId,
+    }),
+  );
+
   /// Moves an account made before the switch to Firebase (same password).
   Future<void> migrate(String email, String password) => client.post(
     '/auth/migrate',

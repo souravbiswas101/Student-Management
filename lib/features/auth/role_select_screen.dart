@@ -77,20 +77,9 @@ class RoleSelectScreen extends StatelessWidget {
                 child: ListTile(
                   leading: const Icon(Icons.cloud_off_rounded),
                   title: Text(auth.serverError!),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Server settings',
-                        icon: const Icon(Icons.settings_ethernet_rounded),
-                        onPressed: () =>
-                            Navigator.of(context).pushNamed(AppRoutes.debug),
-                      ),
-                      TextButton(
-                        onPressed: auth.refreshStatus,
-                        child: const Text('Retry'),
-                      ),
-                    ],
+                  trailing: TextButton(
+                    onPressed: auth.refreshStatus,
+                    child: const Text('Retry'),
                   ),
                 ),
               ),

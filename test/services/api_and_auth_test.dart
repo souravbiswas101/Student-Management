@@ -33,6 +33,47 @@ void main() {
   });
 
   group('AuthProvider (Firebase login)', () {
+    test(
+      'Continue with Google: student account in the chosen department',
+      () async {
+        await auth.refreshStatus(); // one department → chosen automatically
+        server.googleEmail = 'nusrat@gmail.com';
+        final user = await auth.signInWithGoogle(role: UserRole.student);
+        expect(user!.role, UserRole.student);
+        expect(
+          server.requests.map((r) => r.url.path),
+          containsAllInOrder(['/api/auth/google', '/api/auth/session']),
+        );
+      },
+    );
+
+    test('Continue with Google as admin on a new server: main admin', () async {
+      server.needsSetup = true;
+      await auth.refreshStatus();
+      expect(auth.needsSetup, isTrue);
+      server.googleEmail = 'owner@gmail.com';
+      final user = await auth.signInWithGoogle(role: UserRole.admin);
+      expect(user!.role, UserRole.admin);
+      expect(auth.needsSetup, isFalse);
+    });
+
+    test('Continue with Google: closing the picker does nothing', () async {
+      await auth.refreshStatus();
+      server.googleEmail = null;
+      expect(await auth.signInWithGoogle(role: UserRole.student), isNull);
+      expect(auth.isLoggedIn, isFalse);
+    });
+
+    test('Continue with Google as teacher uses the existing account', () async {
+      server.googleEmail = 'rahima@psy.edu';
+      final user = await auth.signInWithGoogle(role: UserRole.teacher);
+      expect(user!.role, UserRole.teacher);
+      expect(
+        server.requests.map((r) => r.url.path),
+        isNot(contains('/api/auth/google')),
+      );
+    });
+
     test('login sends the Firebase ID token as Bearer', () async {
       await auth.signIn(
         email: 'rahima@psy.edu',

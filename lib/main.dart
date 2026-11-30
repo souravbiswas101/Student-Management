@@ -45,9 +45,10 @@ Future<void> main() async {
     log.attach(store);
     log.info('App', '──── App started ────');
 
-    final client = ApiClient(
-      baseUrl: store.getString(ApiConfig.storeKey) ?? ApiConfig.defaultBaseUrl,
-    );
+    // Always the built-in server (an address saved by older versions'
+    // debug screen is forgotten).
+    await store.remove(ApiConfig.storeKey);
+    final client = ApiClient(baseUrl: ApiConfig.defaultBaseUrl);
     log.info('Config', 'Server address: ${client.baseUrl}');
 
     try {

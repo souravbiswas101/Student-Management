@@ -9,7 +9,6 @@ import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/app_repositories.dart';
 import 'data/services/edutrack_api.dart';
-import 'features/debug/debug_button.dart';
 import 'providers/admin_actions.dart';
 import 'providers/auth_provider.dart';
 import 'providers/course_provider.dart';
@@ -106,9 +105,6 @@ class EduTrackApp extends StatelessWidget {
       ],
       child: MaterialApp(
         navigatorKey: navigatorKey,
-        builder: (context, child) => DebugLog.showButton
-            ? DebugButtonOverlay(navigatorKey: navigatorKey, child: child!)
-            : child!,
         title: AppConstants.appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,

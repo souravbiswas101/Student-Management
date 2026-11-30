@@ -57,6 +57,27 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _google() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final user = await context.read<AuthProvider>().signInWithGoogle(
+        role: widget.role,
+      );
+      if (user == null || !mounted) return; // picker closed
+      Navigator.of(context)
+          .pushNamedAndRemoveUntil(AppRoutes.homeFor(user), (_) => false);
+    } on AppException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) showAppSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _changeDepartment() async {
     final auth = context.read<AuthProvider>();
     final d = await pickDepartment(
@@ -169,6 +190,36 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : const Text('Login'),
                     ),
+                    const SizedBox(height: 14),
+                    const Row(
+                      children: [
+                        Expanded(child: Divider()),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 10),
+                          child: Text('or'),
+                        ),
+                        Expanded(child: Divider()),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    OutlinedButton.icon(
+                      key: const Key('google-login'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      onPressed: _busy ? null : _google,
+                      icon: const _GoogleMark(),
+                      label: const Text('Continue with Google'),
+                    ),
+                    if (role == UserRole.student) ...[
+                      const SizedBox(height: 6),
+                      const Text(
+                        'New student? Google makes your account in the '
+                        'department above.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                    ],
                     if (role == UserRole.student) ...[
                       const SizedBox(height: 10),
                       TextButton(
@@ -195,4 +246,19 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+}
+
+/// A simple "G" so the button reads as Google without an image asset.
+class _GoogleMark extends StatelessWidget {
+  const _GoogleMark();
+
+  @override
+  Widget build(BuildContext context) => const Text(
+    'G',
+    style: TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.w800,
+      color: Color(0xFF4285F4),
+    ),
+  );
 }

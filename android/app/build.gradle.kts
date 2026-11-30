@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -36,7 +38,7 @@ android {
     // Release signing from android/key.properties (see key.properties.example).
     val keyPropsFile = rootProject.file("key.properties")
     if (keyPropsFile.exists()) {
-        val keyProps = java.util.Properties().apply { load(keyPropsFile.inputStream()) }
+        val keyProps = Properties().apply { keyPropsFile.inputStream().use { load(it) } }
         signingConfigs {
             create("release") {
                 keyAlias = keyProps["keyAlias"] as String

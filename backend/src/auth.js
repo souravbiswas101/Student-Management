@@ -118,25 +118,37 @@ function accounts(db, firebase) {
  * The user is re-read on every request, so when Admin turns access off
  * (or changes the password) the app is logged out immediately.
  */
-function authenticate(db, firebase) {
-  const findUser = db.prepare('SELECT * FROM users WHERE firebase_uid = ?');
-  const findDept = db.prepare('SELECT id FROM departments WHERE id = ?');
+/**
+ * Only checks the Firebase ID token and puts its claims in req.claims
+ * (no EduTrack account needed) — for Google sign-up.
+ */
+function verifyLogin(firebase) {
   return async (req, _res, next) => {
     const header = req.get('authorization') ?? '';
     const [scheme, token] = header.split(' ');
     if (scheme !== 'Bearer' || !token) {
       return next(new HttpError(401, 'Please log in.'));
     }
-    let claims;
     try {
-      claims = await firebase.verifyIdToken(token);
+      req.claims = await firebase.verifyIdToken(token);
+      next();
     } catch (e) {
       if (e instanceof HttpError) return next(e);
       console.error(e);
-      return next(new HttpError(503, 'Could not check the login right now. Please try again.'));
+      next(new HttpError(503, 'Could not check the login right now. Please try again.'));
     }
-    const user = findUser.get(claims.uid);
-    if (!user) return next(new HttpError(401, 'This login has no EduTrack account. Please contact the admin.'));
+  };
+}
+
+function authenticate(db, firebase) {
+  const findUser = db.prepare('SELECT * FROM users WHERE firebase_uid = ?');
+  const findDept = db.prepare('SELECT id FROM departments WHERE id = ?');
+  const verify = verifyLogin(firebase);
+  return (req, res, next) => verify(req, res, (err) => {
+    if (err) return next(err);
+    const claims = req.claims;
+    const user = findUser.get(claims.uid) ?? linkByEmail(db, claims);
+    if (!user) return next(new HttpError(401, NO_ACCOUNT));
     if (claims.authTime < (user.tokens_valid_after ?? 0)) {
       return next(new HttpError(401, 'Session expired. Please log in again.'));
     }
@@ -153,7 +165,22 @@ function authenticate(db, firebase) {
       req.user = user;
     }
     next();
-  };
+  });
+}
+
+const NO_ACCOUNT = 'This login has no EduTrack account. Please contact the admin.';
+
+/**
+ * A Google login (verified email) for an account that has no Firebase
+ * login linked yet (made before Firebase): link it now. Returns the user
+ * or undefined.
+ */
+function linkByEmail(db, claims) {
+  if (!claims.email || !claims.emailVerified) return undefined;
+  const user = db.prepare('SELECT * FROM users WHERE email = ? AND firebase_uid IS NULL').get(claims.email);
+  if (!user) return undefined;
+  db.prepare("UPDATE users SET firebase_uid = ?, password_hash = '' WHERE id = ?").run(claims.uid, user.id);
+  return { ...user, firebase_uid: claims.uid, password_hash: '' };
 }
 
 /** Only the university-wide main admin. */
@@ -174,4 +201,4 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { ROLES, checkPassword, accounts, authenticate, requireRole, requireSuper };
+module.exports = { ROLES, NO_ACCOUNT, checkPassword, accounts, authenticate, verifyLogin, linkByEmail, requireRole, requireSuper };

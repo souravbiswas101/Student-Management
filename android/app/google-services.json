@@ -7,12 +7,25 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:328739659198:android:c350242afb7e714d686def",
+        "mobilesdk_app_id": "1:328739659198:android:1aa8dd91db65d31b686def",
         "android_client_info": {
-          "package_name": "com.studentmanagement.example"
+          "package_name": "com.edutrack.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "328739659198-eq9g24flldli8fvoeo5t1132t5do67et.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.edutrack.app",
+            "certificate_hash": "3589a8dcf50ccd71a57d4b31992b7a454f78ac98"
+          }
+        },
+        {
+          "client_id": "328739659198-6abe00aesep3tbkc6r7gb0j6fcg6hovg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBQxrzCKdO4nXVX-XvQ81IIpXGuZPop2Mw"
@@ -20,7 +33,41 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "328739659198-6abe00aesep3tbkc6r7gb0j6fcg6hovg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:328739659198:android:c350242afb7e714d686def",
+        "android_client_info": {
+          "package_name": "com.studentmanagement.example"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "328739659198-6abe00aesep3tbkc6r7gb0j6fcg6hovg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBQxrzCKdO4nXVX-XvQ81IIpXGuZPop2Mw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "328739659198-6abe00aesep3tbkc6r7gb0j6fcg6hovg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -47,13 +47,6 @@ class DebugLog extends ChangeNotifier {
 
   static final DebugLog instance = DebugLog._();
 
-  /// Show the floating bug button. Turn off for a real release with
-  /// `--dart-define=SHOW_DEBUG=false`.
-  static const bool showButton = bool.fromEnvironment(
-    'SHOW_DEBUG',
-    defaultValue: true,
-  );
-
   static const int maxEntries = 400;
   static const String _storeKey = 'debug_log_v1';
 

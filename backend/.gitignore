@@ -4,3 +4,11 @@ data/
 .env.*
 !.env.example
 .vercel
+
+# Firebase service account keys (contain a private key) — never commit
+versity-management*.json
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Env files exported from Vercel / Render (secrets)
+*.env

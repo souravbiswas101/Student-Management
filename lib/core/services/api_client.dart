@@ -104,7 +104,8 @@ class ApiClient {
             'computer are not on the same Wi-Fi, or firewall is blocking.',
       );
       throw const NetworkException(
-        'The server is taking too long to answer. Please try again.',
+        'The server is taking too long to answer (it may be waking up). '
+        'Please try again in a minute.',
       );
     } catch (e) {
       // ClientException, SocketException, HandshakeException, …

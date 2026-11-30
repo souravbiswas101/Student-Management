@@ -1,5 +1,7 @@
 const express = require('express');
-const { checkPassword, authenticate, accounts, ROLES } = require('../auth');
+const { checkPassword, authenticate, verifyLogin, linkByEmail, accounts, ROLES, NO_ACCOUNT } = require('../auth');
+const { tx } = require('../db');
+const { newId } = require('../model');
 const { bad, conflict, HttpError } = require('../errors');
 const { toUser, toDepartment, str, isEmail, requireFields } = require('../model');
 
@@ -10,7 +12,8 @@ const { toUser, toDepartment, str, isEmail, requireFields } = require('../model'
  * Public:  GET /status, GET /departments,
  *          POST /setup (main admin, once), POST /register (student),
  *          POST /migrate (moves a pre-Firebase account to Firebase)
- * Logged in: POST /session (checks role + department after login), GET /me
+ * Logged in: POST /session (checks role + department after login), GET /me,
+ *            POST /google (student sign-up with a Google login)
  */
 module.exports = function authRoutes(db, config) {
   const r = express.Router();
@@ -134,6 +137,39 @@ module.exports = function authRoutes(db, config) {
       throw new HttpError(403, `This account belongs to ${home ? home.name : 'another department'}. Choose that department and try again.`);
     }
     res.json(userOut(user));
+  });
+
+  // "Continue with Google": the app has already signed in to Firebase with
+  // Google. Body: { role: 'student' | 'admin', departmentId }.
+  // If this Google login has no EduTrack account yet:
+  //  - student → a student account in the chosen department;
+  //  - admin   → only while EduTrack has no admin at all (first-time
+  //              setup, like POST /setup): the university's main admin.
+  // Teachers and later admins are never made here (the admin adds them).
+  r.post('/google', verifyLogin(config.firebase), (req, res) => {
+    const claims = req.claims;
+    const linked = db.prepare('SELECT * FROM users WHERE firebase_uid = ?').get(claims.uid)
+      ?? linkByEmail(db, claims);
+    if (linked) return res.json(userOut(linked));
+    const role = str(req.body.role) || 'student';
+    if (role !== 'student' && role !== 'admin') throw new HttpError(401, NO_ACCOUNT);
+    if (role === 'admin' && anyAdmin()) throw new HttpError(401, NO_ACCOUNT);
+    if (!claims.email) throw bad('This Google account has no email address.');
+    if (byEmail.get(claims.email)) {
+      throw conflict('This email is already registered. Log in with your email and password.');
+    }
+    const dept = findDepartment(req.body);
+    const id = newId('usr');
+    const name = str(req.body.name) || str(claims.name) || claims.email.split('@')[0];
+    tx(db, () => {
+      // Checked again inside the transaction: two first-time setups at once.
+      if (role === 'admin' && anyAdmin()) throw new HttpError(401, NO_ACCOUNT);
+      db.prepare(
+        `INSERT INTO users (id, department_id, name, email, password_hash, role, is_active, is_super, firebase_uid)
+         VALUES (?, ?, ?, ?, '', ?, 1, ?, ?)`,
+      ).run(id, dept.id, name, claims.email, role, role === 'admin' ? 1 : 0, claims.uid);
+    });
+    res.status(201).json(userOut(byId.get(id)));
   });
 
   r.get('/me', authenticate(db, config.firebase), (req, res) => {

@@ -25,7 +25,7 @@ function fakeFirebase() {
       if (!t || !u || u.disabled || t.authTime < u.validSince) {
         throw new HttpError(401, 'Session expired. Please log in again.');
       }
-      return { uid: t.uid, email: u.email, authTime: t.authTime };
+      return { uid: t.uid, email: u.email, emailVerified: !!u.google, name: u.name ?? null, provider: t.provider ?? 'password', authTime: t.authTime };
     },
 
     async createUser({ email, password, disabled = false }) {
@@ -51,6 +51,26 @@ function fakeFirebase() {
 
     async deleteUser(uid) {
       users.delete(uid);
+    },
+
+    /**
+     * The app's "Continue with Google". Like Firebase (one account per
+     * email), an existing login with the same email is reused.
+     */
+    signInWithGoogle(email, name) {
+      let found = byEmail(email);
+      if (!found) {
+        const uid = `fb_${crypto.randomUUID()}`;
+        users.set(uid, { email, password: null, disabled: false, validSince: 0 });
+        found = [uid, users.get(uid)];
+      }
+      const [uid, u] = found;
+      u.google = true;
+      u.name = name;
+      if (u.disabled) return { error: 'user-disabled' };
+      const token = `fake-${crypto.randomUUID()}`;
+      tokens.set(token, { uid, authTime: now(), provider: 'google.com' });
+      return { token };
     },
 
     /** The app's sign-in. Returns { token } or { error: 'user-not-found' | ... }. */

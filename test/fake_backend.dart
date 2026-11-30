@@ -40,9 +40,16 @@ class FakeBackend {
   };
 
   final _accounts = <String, _Account>{};
+
+  /// Email of the Google account the next "Continue with Google" picks
+  /// (null = the user closes the picker).
+  String? googleEmail;
   final _tokens = <String, String>{};
   final requests = <http.Request>[];
   bool offline = false;
+
+  /// No admin yet (first-time setup).
+  bool needsSetup = false;
   int _next = 0;
 
   /// The phone's Firebase login, talking to this fake.
@@ -93,7 +100,7 @@ class FakeBackend {
 
     if (req.method == 'GET' && path == '/auth/status') {
       return _json({
-        'needsSetup': false,
+        'needsSetup': needsSetup,
         'departments': [
           {...department, 'hasAdmin': true},
         ],
@@ -110,6 +117,14 @@ class FakeBackend {
     if (acc == null) return _error(401, 'Please log in.');
     if (!acc.active) {
       return _error(401, 'Your access is disabled. Please contact the admin.');
+    }
+
+    if (req.method == 'POST' && path == '/auth/google') {
+      if (body['role'] == 'admin' && needsSetup) {
+        acc.user['role'] = 'admin';
+        needsSetup = false;
+      }
+      return _json({'user': acc.user});
     }
 
     if (req.method == 'POST' && path == '/auth/session') {
@@ -167,6 +182,30 @@ class FakeLogin implements LoginService {
     }
     token = 'fb-${_server._next++}';
     _server._tokens[token!] = acc.user['email'] as String;
+  }
+
+  @override
+  Future<bool> signInWithGoogle() async {
+    final email = _server.googleEmail;
+    if (email == null) return false;
+    // Like Firebase + POST /auth/google: an unknown Google user becomes a
+    // student (the server decides; teachers/admins must exist).
+    _server._accounts.putIfAbsent(
+      email,
+      () => _Account({
+        'id': 'usr-g${_server._next}',
+        'name': 'Google User',
+        'email': email,
+        'role': 'student',
+        'isActive': true,
+        'teacherId': null,
+        'departmentId': 1,
+        'department': FakeBackend.department,
+      }, ''),
+    );
+    token = 'fb-${_server._next++}';
+    _server._tokens[token!] = email;
+    return true;
   }
 
   @override
