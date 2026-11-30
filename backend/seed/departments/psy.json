@@ -1,0 +1,364 @@
+{
+  "code": "PSY",
+  "name": "Department of Psychology",
+  "faculty": "Faculty of Life Science",
+  "courses": [
+    {
+      "code": "PSY 102",
+      "title": "Introduction to Psychology I",
+      "credit": 3,
+      "marks": 100,
+      "semester": 1
+    },
+    {
+      "code": "PSY 112",
+      "title": "Developmental Psychology I",
+      "credit": 3,
+      "marks": 100,
+      "semester": 1
+    },
+    {
+      "code": "PSY 120",
+      "title": "Human Physiology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 1
+    },
+    {
+      "code": "SOC 124",
+      "title": "Introduction to Sociology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 1
+    },
+    {
+      "code": "BLW 146",
+      "title": "Bangladesh Studies",
+      "credit": 3,
+      "marks": 100,
+      "semester": 1
+    },
+    {
+      "code": "PSY 109",
+      "title": "Viva Voce",
+      "credit": 2,
+      "marks": 100,
+      "semester": 1
+    },
+    {
+      "code": "PSY 150",
+      "title": "Introduction to Psychology II",
+      "credit": 3,
+      "marks": 100,
+      "semester": 2
+    },
+    {
+      "code": "PSY 152",
+      "title": "Social Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 2
+    },
+    {
+      "code": "PSY 160",
+      "title": "Experimental Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 2
+    },
+    {
+      "code": "ENG 164",
+      "title": "Communicative English Language",
+      "credit": 3,
+      "marks": 100,
+      "semester": 2
+    },
+    {
+      "code": "PSY 173",
+      "title": "Practical (Experiment)",
+      "credit": 4,
+      "marks": 100,
+      "semester": 2
+    },
+    {
+      "code": "PSY 179",
+      "title": "Viva Voce",
+      "credit": 2,
+      "marks": 100,
+      "semester": 2
+    },
+    {
+      "code": "PSY 210",
+      "title": "Basic Psychometrics",
+      "credit": 3,
+      "marks": 100,
+      "semester": 3
+    },
+    {
+      "code": "PSY 212",
+      "title": "Abnormal Psychology I",
+      "credit": 3,
+      "marks": 100,
+      "semester": 3
+    },
+    {
+      "code": "PSY 220",
+      "title": "Developmental Psychology II",
+      "credit": 3,
+      "marks": 100,
+      "semester": 3
+    },
+    {
+      "code": "PSY 222",
+      "title": "Behavior Neuroscience",
+      "credit": 3,
+      "marks": 100,
+      "semester": 3
+    },
+    {
+      "code": "PSY 242",
+      "title": "Research Methodology I",
+      "credit": 3,
+      "marks": 100,
+      "semester": 3
+    },
+    {
+      "code": "PSY 209",
+      "title": "Viva Voce",
+      "credit": 2,
+      "marks": 100,
+      "semester": 3
+    },
+    {
+      "code": "PSY 250",
+      "title": "History of Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 4
+    },
+    {
+      "code": "PSY 252",
+      "title": "Basic Psychometrics II (Psychological Test and Development)",
+      "credit": 3,
+      "marks": 100,
+      "semester": 4
+    },
+    {
+      "code": "PSY 260",
+      "title": "Industrial Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 4
+    },
+    {
+      "code": "STA 262",
+      "title": "Statistics in Psychology I",
+      "credit": 3,
+      "marks": 100,
+      "semester": 4
+    },
+    {
+      "code": "PSY 273",
+      "title": "Practical (Experiment)",
+      "credit": 4,
+      "marks": 100,
+      "semester": 4
+    },
+    {
+      "code": "PSY 279",
+      "title": "Viva Voce",
+      "credit": 2,
+      "marks": 100,
+      "semester": 4
+    },
+    {
+      "code": "PSY 302",
+      "title": "Health Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 5
+    },
+    {
+      "code": "PSY 310",
+      "title": "Educational Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 5
+    },
+    {
+      "code": "PSY 312",
+      "title": "Abnormal Psychology II",
+      "credit": 3,
+      "marks": 100,
+      "semester": 5
+    },
+    {
+      "code": "PSY 322",
+      "title": "Theories of Personality",
+      "credit": 3,
+      "marks": 100,
+      "semester": 5
+    },
+    {
+      "code": "STA 326",
+      "title": "Statistics in Psychology II",
+      "credit": 3,
+      "marks": 100,
+      "semester": 5
+    },
+    {
+      "code": "PSY 323",
+      "title": "Practical (Test)",
+      "credit": 4,
+      "marks": 100,
+      "semester": 5
+    },
+    {
+      "code": "PSY 309",
+      "title": "Viva Voce",
+      "credit": 2,
+      "marks": 100,
+      "semester": 5
+    },
+    {
+      "code": "PSY 350",
+      "title": "Theories of Perception",
+      "credit": 3,
+      "marks": 100,
+      "semester": 6
+    },
+    {
+      "code": "PSY 352",
+      "title": "Organizational Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 6
+    },
+    {
+      "code": "PSY 360",
+      "title": "Forensic Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 6
+    },
+    {
+      "code": "PSY 362",
+      "title": "Psychological Assessment",
+      "credit": 3,
+      "marks": 100,
+      "semester": 6
+    },
+    {
+      "code": "CSE 376",
+      "title": "Data Analysis & Computers",
+      "credit": 3,
+      "marks": 100,
+      "semester": 6
+    },
+    {
+      "code": "CSE 377",
+      "title": "Data Analysis & Computers Lab",
+      "credit": 1,
+      "marks": 100,
+      "semester": 6
+    },
+    {
+      "code": "PSY 373",
+      "title": "Practical (Test)",
+      "credit": 4,
+      "marks": 100,
+      "semester": 6
+    },
+    {
+      "code": "PSY 379",
+      "title": "Viva Voce",
+      "credit": 2,
+      "marks": 100,
+      "semester": 6
+    },
+    {
+      "code": "PSY 410",
+      "title": "Positive Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 7
+    },
+    {
+      "code": "PSY 412",
+      "title": "Clinical Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 7
+    },
+    {
+      "code": "PSY 422",
+      "title": "Rehabilitation Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 7
+    },
+    {
+      "code": "PSY 430",
+      "title": "Human Resource Development",
+      "credit": 3,
+      "marks": 100,
+      "semester": 7
+    },
+    {
+      "code": "STA 446",
+      "title": "Statistics in Psychology III",
+      "credit": 3,
+      "marks": 100,
+      "semester": 7
+    },
+    {
+      "code": "PSY 409",
+      "title": "Viva Voce",
+      "credit": 2,
+      "marks": 100,
+      "semester": 7
+    },
+    {
+      "code": "PSY 450",
+      "title": "Theories of Learning",
+      "credit": 3,
+      "marks": 100,
+      "semester": 8
+    },
+    {
+      "code": "PSY 452",
+      "title": "Cognitive Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 8
+    },
+    {
+      "code": "PSY 460",
+      "title": "Counseling Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 8
+    },
+    {
+      "code": "PSY 462",
+      "title": "Environmental Psychology",
+      "credit": 3,
+      "marks": 100,
+      "semester": 8
+    },
+    {
+      "code": "PSY 478",
+      "title": "Research Project + Presentation",
+      "credit": 4,
+      "marks": 100,
+      "semester": 8
+    },
+    {
+      "code": "PSY 479",
+      "title": "Viva Voce",
+      "credit": 2,
+      "marks": 100,
+      "semester": 8
+    }
+  ]
+}

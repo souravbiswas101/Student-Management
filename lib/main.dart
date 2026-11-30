@@ -1,0 +1,70 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'app.dart';
+import 'core/constants/api_config.dart';
+import 'core/services/api_client.dart';
+import 'core/services/debug_log.dart';
+import 'core/services/key_value_store.dart';
+import 'core/services/notification_service.dart';
+import 'data/repositories/app_repositories.dart';
+import 'data/services/edutrack_api.dart';
+
+Future<void> main() async {
+  final log = DebugLog.instance;
+
+  // Catch every error (UI, async, plugins) into the in-app debug log.
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+      log.error(
+        'Flutter',
+        '${details.exceptionAsString()}\n${_stack(details.stack)}',
+      );
+    };
+    PlatformDispatcher.instance.onError = (error, stack) {
+      log.error('Crash', '$error\n${_stack(stack)}');
+      return true;
+    };
+    final printToConsole = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      printToConsole(message, wrapWidth: wrapWidth);
+      if (message != null) log.info('print', message);
+    };
+
+    // Data lives on the EduTrack server (see backend/). The phone only
+    // keeps the login token and an offline copy of the lists.
+    final store = await SharedPrefsStore.create();
+    log.attach(store);
+    log.info('App', '──── App started ────');
+
+    final client = ApiClient(
+      baseUrl: store.getString(ApiConfig.storeKey) ?? ApiConfig.defaultBaseUrl,
+    );
+    log.info('Config', 'Server address: ${client.baseUrl}');
+
+    final notifications = LocalNotificationService();
+    try {
+      await notifications.init();
+    } catch (e, st) {
+      log.warn('Notifications', 'Unavailable: $e\n${_stack(st)}');
+    }
+
+    runApp(
+      EduTrackApp(
+        store: store,
+        api: EduTrackApi(client),
+        repositories: AppRepositories.api(client, cache: store),
+        notifications: notifications,
+      ),
+    );
+  }, (error, stack) => log.error('Crash', '$error\n${_stack(stack)}'));
+}
+
+/// First lines of a stack trace are enough to find the place.
+String _stack(StackTrace? st) =>
+    (st?.toString() ?? '').split('\n').take(8).join('\n');

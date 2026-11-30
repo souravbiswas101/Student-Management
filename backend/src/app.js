@@ -1,0 +1,102 @@
+const express = require('express');
+const cors = require('cors');
+const { authenticate, requireRole } = require('./auth');
+const { convertFile } = require('./importers');
+const { bad } = require('./errors');
+const { HttpError } = require('./errors');
+const { tx } = require('./db');
+
+/**
+ * Builds the API. Every route below /api (except /api/auth/*) needs a JWT,
+ * and only sees data of the logged-in user's department.
+ *
+ *   admin   → full CRUD on syllabus, teachers, routine, exams, accounts
+ *   teacher → read only
+ *   student → read only
+ */
+function createApp(db, config) {
+  const app = express();
+  app.use(cors());
+  // Print every request (who, what, result) so phone problems show up in
+  // the terminal too. Off in tests.
+  if (config.logRequests ?? process.env.NODE_ENV !== 'test') {
+    app.use((req, res, next) => {
+      const start = Date.now();
+      res.on('finish', () => {
+        const time = new Date().toLocaleTimeString();
+        const ip = (req.ip || '').replace('::ffff:', '');
+        console.log(
+          `${time}  ${ip}  ${req.method} ${req.originalUrl} → ${res.statusCode} (${Date.now() - start}ms)`,
+        );
+      });
+      next();
+    });
+  }
+  app.use(express.json({ limit: '25mb' })); // files come in as base64
+
+  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.use('/api/auth', require('./routes/auth')(db, config));
+
+  const api = express.Router();
+  api.use(authenticate(db, config));
+  api.use('/users', require('./routes/users')(db));
+  api.use('/teachers', require('./routes/teachers')(db));
+  api.use('/courses', require('./routes/courses')(db));
+  api.use('/schedules', require('./routes/routine')(db));
+  api.use('/exams', require('./routes/exams')(db));
+  api.use('/search', require('./routes/search')(db));
+  api.use('/departments', require('./routes/departments')(db));
+
+  /**
+   * Admin: read any file (CSV, Excel, Word, PDF, text, JSON) and turn it
+   * into upload CSV. Body: { kind: 'routine'|'syllabus'|'departments',
+   * fileName, data: <base64> }. Nothing is saved here — the app shows the
+   * result so the admin can check it before uploading.
+   */
+  api.post('/import/convert', requireRole('admin'), (req, res) => {
+    const { kind, fileName } = req.body;
+    if (typeof req.body.data !== 'string' || !req.body.data) throw bad('No file was sent.');
+    const buf = Buffer.from(req.body.data, 'base64');
+    const teachers = db
+      .prepare('SELECT name, email FROM teachers WHERE department_id = ?')
+      .all(req.user.department_id);
+    res.json(convertFile(String(kind), String(fileName ?? 'file'), buf, { teachers }));
+  });
+
+  // Admin: wipe the department's teachers, routine and exams (syllabus stays).
+  api.post('/admin/erase', requireRole('admin'), (req, res) => {
+    const dept = req.user.department_id;
+    tx(db, () => {
+      db.prepare('DELETE FROM exams WHERE department_id = ?').run(dept);
+      db.prepare('DELETE FROM schedules WHERE department_id = ?').run(dept);
+      db.prepare('DELETE FROM teachers WHERE department_id = ?').run(dept);
+    });
+    res.json({ ok: true });
+  });
+
+  app.use('/api', api);
+
+  app.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    if (err.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'The file is too big (max about 18 MB).' });
+    }
+    if (err.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Invalid JSON body.' });
+    }
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({ error: err.message, details: err.details });
+    }
+    if (String(err.code).startsWith('ERR_SQLITE') && /constraint/i.test(err.message)) {
+      return res.status(409).json({ error: 'This conflicts with existing data.' });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Server error. Please try again.' });
+  });
+
+  return app;
+}
+
+module.exports = { createApp };
