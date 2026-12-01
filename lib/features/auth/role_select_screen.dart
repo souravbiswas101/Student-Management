@@ -5,41 +5,21 @@ import '../../core/constants/app_constants.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
-import '../../data/models/department.dart';
 import '../../providers/auth_provider.dart';
-import 'department_picker.dart';
 
-/// Entry screen: choose the department (searchable, remembered on this
-/// phone), then Login or Register. The account's role (admin / teacher /
+/// Entry screen: only Login or Register (no department here — the
+/// account's department comes from the server; the main admin manages
+/// all departments after login). The account's role (admin / teacher /
 /// student) comes from the server after login and opens its own pages.
 class RoleSelectScreen extends StatelessWidget {
   const RoleSelectScreen({super.key});
 
-  Future<Department?> _chooseDepartment(BuildContext context) async {
-    final auth = context.read<AuthProvider>();
-    final d = await pickDepartment(
-      context,
-      auth.departments,
-      selected: auth.selectedDepartment,
-    );
-    if (d != null) await auth.selectDepartment(d);
-    return d;
-  }
-
-  Future<void> _open(BuildContext context, String route) async {
-    final auth = context.read<AuthProvider>();
-    if (auth.selectedDepartment == null && auth.departments.isNotEmpty) {
-      final d = await _chooseDepartment(context);
-      if (d == null || !context.mounted) return;
-    }
-    if (!context.mounted) return;
-    Navigator.of(context).pushNamed(route);
-  }
+  void _open(BuildContext context, String route) =>
+      Navigator.of(context).pushNamed(route);
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final dept = auth.selectedDepartment;
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -57,14 +37,7 @@ class RoleSelectScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            if (auth.departments.isNotEmpty) ...[
-              _DepartmentCard(
-                department: dept,
-                count: auth.departments.length,
-                onTap: () => _chooseDepartment(context),
-              ),
-              const SizedBox(height: 22),
-            ],
+            const SizedBox(height: 8),
             if (auth.serverError != null) ...[
               Card(
                 color: Theme.of(context).colorScheme.errorContainer,
@@ -114,51 +87,6 @@ class RoleSelectScreen extends StatelessWidget {
                 label: const Text('First time? Set up the main admin'),
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DepartmentCard extends StatelessWidget {
-  const _DepartmentCard({
-    required this.department,
-    required this.count,
-    required this.onTap,
-  });
-
-  final Department? department;
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = department;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      color: AppColors.primary.withValues(alpha: 0.06),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        onTap: onTap,
-        leading: d == null
-            ? const Icon(
-                Icons.apartment_rounded,
-                size: 34,
-                color: AppColors.primary,
-              )
-            : DepartmentBadge(code: d.code),
-        title: Text(
-          d?.name ?? 'Choose your department',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          d == null
-              ? '$count department${count == 1 ? '' : 's'} available'
-              : (d.faculty.isEmpty ? 'Tap to change' : d.faculty),
-        ),
-        trailing: TextButton(
-          onPressed: onTap,
-          child: Text(d == null ? 'Choose' : 'Change'),
         ),
       ),
     );

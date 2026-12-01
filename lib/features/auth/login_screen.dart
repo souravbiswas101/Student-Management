@@ -8,7 +8,6 @@ import '../../core/widgets/feedback.dart';
 import '../../data/models/user_role.dart';
 import '../../providers/auth_provider.dart';
 import 'auth_form_header.dart';
-import 'department_picker.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.role});
@@ -79,24 +78,9 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _changeDepartment() async {
-    final auth = context.read<AuthProvider>();
-    final d = await pickDepartment(
-      context,
-      auth.departments,
-      selected: auth.selectedDepartment,
-    );
-    if (d != null) {
-      await auth.selectDepartment(d);
-      if (mounted) setState(() => _error = null);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final role = widget.role;
-    final auth = context.watch<AuthProvider>();
-    final dept = auth.selectedDepartment;
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -117,30 +101,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           'Admin, teacher or student — your pages open '
                               'after login.',
                     ),
-                    if (dept != null) ...[
-                      Card(
-                        margin: EdgeInsets.zero,
-                        child: ListTile(
-                          leading: DepartmentBadge(code: dept.code, size: 40),
-                          title: Text(
-                            dept.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: role == UserRole.student
-                              ? null
-                              : const Text(
-                                  'Main admin can log in from any department',
-                                ),
-                          trailing: auth.departments.length > 1
-                              ? TextButton(
-                                  onPressed: _busy ? null : _changeDepartment,
-                                  child: const Text('Change'),
-                                )
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
                     TextFormField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
@@ -218,8 +178,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     if (role == UserRole.student) ...[
                       const SizedBox(height: 6),
                       const Text(
-                        'New student? Google makes your account in the '
-                        'department above.',
+                        'New student? Google makes your account in your '
+                        'chosen department.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12.5),
                       ),

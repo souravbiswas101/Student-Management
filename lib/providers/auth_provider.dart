@@ -186,7 +186,12 @@ class AuthProvider extends ChangeNotifier {
       }
       await login.signIn(email, password);
     }
-    return _openSession(role: role, departmentId: _selected?.id);
+    // Without a role the account's own department is used, so nothing
+    // has to be chosen before logging in.
+    return _openSession(
+      role: role,
+      departmentId: role == null ? null : _selected?.id,
+    );
   }
 
   /// "Continue with Google". Returns null when the user closed the Google
@@ -213,7 +218,10 @@ class AuthProvider extends ChangeNotifier {
         rethrow;
       }
     }
-    final user = await _openSession(role: role, departmentId: dept?.id);
+    final user = await _openSession(
+      role: role,
+      departmentId: role == null ? null : dept?.id,
+    );
     if (_needsSetup) await refreshStatus();
     return user;
   }
