@@ -190,23 +190,21 @@ class _CsvUploadScreenState extends State<CsvUploadScreen> {
     if (!mounted) return;
     setState(() {
       _converting = false;
-      if (dataRows.isNotEmpty) {
-        _text.text = '$header\n${dataRows.join('\n')}\n';
+      _text.text = dataRows.isEmpty ? '' : '$header\n${dataRows.join('\n')}\n';
+      if (dataRows.isEmpty && failed.isEmpty) {
+        failed.add('No rows were found in this file.');
       }
       _fileName = files.length == 1
           ? files.first.name
           : '${files.length} files';
-      _readNote = read.isEmpty
-          ? null
-          : 'Read ${read.join(', ')}. Check the rows below — you can edit '
-                'them before uploading.';
+      _readNote = read.isEmpty ? null : 'Read ${read.join(', ')}.';
       _error = failed.isEmpty ? null : failed.join('\n');
     });
   }
 
   Future<void> _upload() async {
     if (_rowCount < 1) {
-      setState(() => _error = 'Add a header row and at least one data row.');
+      setState(() => _error = 'Choose a file with at least one row.');
       return;
     }
     if (utf8.encode(_text.text).length > maxUploadTextBytes) {
@@ -290,7 +288,7 @@ class _CsvUploadScreenState extends State<CsvUploadScreen> {
             label: Text(
               _converting
                   ? 'Reading file…'
-                  : _fileName ?? 'Choose file(s) — Excel, Word, PDF, CSV, text',
+                  : _fileName ?? 'Choose file (any format)',
             ),
           ),
           if (_readNote != null)
@@ -304,24 +302,15 @@ class _CsvUploadScreenState extends State<CsvUploadScreen> {
                 ),
               ),
             ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _text,
-            minLines: 6,
-            maxLines: 14,
-            onChanged: (_) => setState(() {}),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-            decoration: const InputDecoration(
-              labelText: 'Rows (CSV) — paste or edit here',
-              alignLabelWithHint: true,
-            ),
-          ),
           if (_rowCount > 0)
             Padding(
-              padding: const EdgeInsets.only(top: 6, left: 4),
-              child: Text('$_rowCount row(s)'),
+              padding: const EdgeInsets.only(top: 10, left: 4),
+              child: Text(
+                '$_rowCount row(s) ready to upload',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
-          if (_isExams) ...[
+          if (_isExams && _rowCount > 0) ...[
             const SizedBox(height: 12),
             const Text(
               'Rows without a type are',
@@ -350,7 +339,7 @@ class _CsvUploadScreenState extends State<CsvUploadScreen> {
               ),
             ),
           ],
-          if (_isRoutine) ...[
+          if (_isRoutine && _rowCount > 0) ...[
             const SizedBox(height: 8),
             Card(
               child: SwitchListTile(
@@ -376,21 +365,23 @@ class _CsvUploadScreenState extends State<CsvUploadScreen> {
               child: Text(_error!),
             ),
           ],
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _busy || _converting ? null : _upload,
-            icon: _busy
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.cloud_upload_outlined),
-            label: const Text('Upload'),
-          ),
+          if (_rowCount > 0) ...[
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: _busy || _converting ? null : _upload,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.cloud_upload_outlined),
+              label: const Text('Upload'),
+            ),
+          ],
         ],
       ),
     );
