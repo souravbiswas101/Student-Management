@@ -59,7 +59,8 @@ function createApp(db, config) {
   // A main admin without a home department must open one first
   // (X-Department-Id) for anything except the department list itself.
   api.use((req, _res, next) => {
-    if (req.user.department_id == null && !req.path.startsWith('/departments')) {
+    const anyDept = req.path.startsWith('/departments') || req.path.startsWith('/explore');
+    if (req.user.department_id == null && !anyDept) {
       return next(bad('Open a department first.'));
     }
     next();
@@ -71,6 +72,7 @@ function createApp(db, config) {
   api.use('/exams', require('./routes/exams')(db));
   api.use('/search', require('./routes/search')(db));
   api.use('/departments', require('./routes/departments')(db, acc));
+  api.use('/explore', require('./routes/explore')(db));
 
   /**
    * Admin: read any file (CSV, Excel, Word, PDF, text, JSON) and turn it

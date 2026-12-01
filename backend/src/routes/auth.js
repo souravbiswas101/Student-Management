@@ -38,6 +38,8 @@ module.exports = function authRoutes(db, config) {
     return dept;
   }
 
+  const hasDepartment = (body) => !!(body.departmentId || str(body.departmentCode));
+
   const anyAdmin = () => !!db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get();
 
   // Departments for the login screen (+ whether the app needs first-time setup).
@@ -88,13 +90,15 @@ module.exports = function authRoutes(db, config) {
   });
 
   // Students create their own account; Admin can turn it off later.
+  // The department is optional: without one the student can still log in
+  // and search every department (GET /explore).
   r.post('/register', async (req, res) => {
     validateAccount(req.body);
-    const dept = findDepartment(req.body);
+    const dept = hasDepartment(req.body) ? findDepartment(req.body) : null;
     const email = str(req.body.email);
     if (byEmail.get(email)) throw conflict('This email is already registered.');
     const id = await acc.createAccount({
-      departmentId: dept.id,
+      departmentId: dept?.id ?? null,
       name: str(req.body.name),
       email,
       password: String(req.body.password),
@@ -158,7 +162,8 @@ module.exports = function authRoutes(db, config) {
     if (byEmail.get(claims.email)) {
       throw conflict('This email is already registered. Log in with your email and password.');
     }
-    const dept = findDepartment(req.body);
+    // A student may sign up without a department; the main admin needs one.
+    const dept = role === 'student' && !hasDepartment(req.body) ? null : findDepartment(req.body);
     const id = newId('usr');
     const name = str(req.body.name) || str(claims.name) || claims.email.split('@')[0];
     tx(db, () => {
@@ -167,7 +172,7 @@ module.exports = function authRoutes(db, config) {
       db.prepare(
         `INSERT INTO users (id, department_id, name, email, password_hash, role, is_active, is_super, firebase_uid)
          VALUES (?, ?, ?, ?, '', ?, 1, ?, ?)`,
-      ).run(id, dept.id, name, claims.email, role, role === 'admin' ? 1 : 0, claims.uid);
+      ).run(id, dept?.id ?? null, name, claims.email, role, role === 'admin' ? 1 : 0, claims.uid);
     });
     res.status(201).json(userOut(byId.get(id)));
   });

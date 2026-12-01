@@ -737,3 +737,59 @@ test('main admin without a home department: every department can be deleted', as
     fresh.close();
   }
 });
+
+test('anyone can register without a department and explore every department', async () => {
+  const fb = fakeFirebase();
+  const fresh = openTestDb();
+  seedDepartments(fresh);
+  const srv = createApp(fresh, { firebase: fb, logRequests: false }).listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const url = `http://127.0.0.1:${srv.address().port}/api`;
+  const req = (method, p, token, body) => fetch(url + p, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  try {
+    const reg = await req('POST', '/auth/register', null, { name: 'New One', email: 'new@x.edu', password: 'secret1' });
+    assert.equal(reg.status, 201, JSON.stringify(reg.body));
+    assert.equal(reg.body.user.departmentId, null);
+    const tok = fb.signIn('new@x.edu', 'secret1').token;
+    const s = await req('POST', '/auth/session', tok, {});
+    assert.equal(s.status, 200);
+    assert.equal(s.body.user.role, 'student');
+
+    // Own-department data needs a department; explore does not.
+    assert.equal((await req('GET', '/courses', tok)).status, 400);
+    const all = await req('GET', '/explore/search', tok);
+    assert.equal(all.status, 200);
+    assert.equal(all.body.departments.length, 1);
+    assert.equal(all.body.departments[0].code, 'PSY');
+    assert.ok(all.body.departments[0].courses > 0);
+
+    const byDept = await req('GET', '/explore/search?q=psycho', tok);
+    assert.equal(byDept.body.departments.length, 1);
+
+    const byCode = await req('GET', '/explore/search?q=psy%20102', tok);
+    assert.ok(byCode.body.courses.length >= 1);
+    assert.equal(byCode.body.courses[0].department.code, 'PSY');
+    assert.ok(Array.isArray(byCode.body.courses[0].classes));
+    assert.ok(Array.isArray(byCode.body.courses[0].exams));
+
+    const title = byCode.body.courses[0].course.title.slice(0, 8);
+    const byTitle = await req('GET', `/explore/search?q=${encodeURIComponent(title)}`, tok);
+    assert.ok(byTitle.body.courses.some((c) => c.course.title.startsWith(title)));
+
+    const id = all.body.departments[0].id;
+    const full = await req('GET', `/explore/departments/${id}`, tok);
+    assert.equal(full.status, 200);
+    assert.equal(full.body.department.code, 'PSY');
+    assert.ok(full.body.courses.length > 0);
+    for (const k of ['teachers', 'schedules', 'exams']) assert.ok(Array.isArray(full.body[k]));
+    assert.equal((await req('GET', '/explore/departments/9999', tok)).status, 404);
+    assert.equal((await req('GET', '/explore/search', null)).status, 401);
+  } finally {
+    srv.close();
+    fresh.close();
+  }
+});

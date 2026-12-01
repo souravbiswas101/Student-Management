@@ -8,6 +8,7 @@ import 'package:student_management_app/data/repositories/app_repositories.dart';
 import 'package:student_management_app/data/services/edutrack_api.dart';
 
 import 'fake_backend.dart';
+import 'fixtures.dart';
 
 Future<void> _startApp(WidgetTester tester, FakeBackend server) async {
   tester.view.physicalSize = const Size(1080, 2340);
@@ -110,4 +111,61 @@ void main() {
       expect(find.text('Hello, Sadia 👋'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'register without a department → search every department → open one',
+    (tester) async {
+      await _startApp(tester, FakeBackend());
+      await tester.tap(find.byKey(const Key('open-register')));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Nabila Rahman');
+      await tester.enterText(fields.at(1), 'nabila@gmail.com');
+      await tester.enterText(fields.at(2), 'secret12');
+      await tester.enterText(fields.at(3), 'secret12');
+      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.pumpAndSettle();
+
+      // No department → the university-wide search is the home page.
+      expect(find.text('Search all departments'), findsOneWidget);
+      expect(find.text('Hello, Nabila 👋'), findsOneWidget);
+      expect(find.text('All departments (1)'), findsOneWidget);
+
+      // Course code → the course with its exams, from any department.
+      await tester.enterText(find.byType(TextField).first, 'psy 112');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Courses (1)'), findsOneWidget);
+      expect(find.textContaining('Developmental Psychology I'), findsWidgets);
+
+      // Department name → open it: routine, courses, exams, teachers.
+      await tester.enterText(find.byType(TextField).first, 'psycho');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(Fixtures.dept).first);
+      await tester.pumpAndSettle();
+      for (final tab in ['Routine', 'Courses', 'Exams', 'Teachers']) {
+        expect(find.widgetWithText(Tab, tab), findsOneWidget);
+      }
+      await tester.tap(find.widgetWithText(Tab, 'Exams'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('PSY 112'), findsWidgets);
+      await tester.tap(find.widgetWithText(Tab, 'Teachers'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Rahima'), findsWidgets);
+      // Read-only: only the main admin gets the manage button.
+      expect(find.byKey(const Key('manage-department')), findsNothing);
+    },
+  );
+
+  testWidgets('a student with a department opens search from the app bar', (
+    tester,
+  ) async {
+    await _startApp(tester, FakeBackend());
+    await _login(tester, 'sadia@psy.edu', 'study12');
+    await tester.tap(find.byKey(const Key('open-explore')));
+    await tester.pumpAndSettle();
+    expect(find.text('Search all departments'), findsOneWidget);
+    expect(find.text('All departments (1)'), findsOneWidget);
+  });
 }

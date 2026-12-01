@@ -13,6 +13,7 @@ import '../shared/global_search_view.dart';
 import '../shared/sync_button.dart';
 import '../shared/today_view.dart';
 import '../shared/weekly_routine_view.dart';
+import '../explore/explore_button.dart';
 
 /// Teacher area (read-only): own classes, global search (any teacher's
 /// routine, any course's classes + exams), and alarms.
@@ -73,6 +74,7 @@ class _TeacherHomeState extends State<_TeacherHome> {
       appBar: AppBar(
         title: Text(_titles[_tab]),
         actions: [
+          const ExploreButton(),
           const SyncButton(),
           IconButton(
             tooltip: 'Log out',

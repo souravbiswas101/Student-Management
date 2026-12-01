@@ -15,6 +15,7 @@ import 'exams/admin_exams_tab.dart';
 import 'routine/admin_routine_tab.dart';
 import 'teachers/admin_teachers_tab.dart';
 import 'upload/csv_upload_screen.dart';
+import '../explore/explore_button.dart';
 
 /// Admin area: Home · Routine · Syllabus · Exams · Teachers.
 class AdminShell extends StatefulWidget {
@@ -103,6 +104,7 @@ class _AdminShellState extends State<AdminShell> {
             ].join(' · '),
           ),
           actions: [
+            const ExploreButton(),
             if (_tab >= 1 && _tab <= 3)
               IconButton(
                 tooltip: const [

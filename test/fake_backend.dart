@@ -109,6 +109,21 @@ class FakeBackend {
     if (req.method == 'POST' && path == '/auth/migrate') {
       return _error(401, 'Wrong email or password.');
     }
+    if (req.method == 'POST' && path == '/auth/register') {
+      // Department optional, like the real server.
+      final email = (body['email'] as String).toLowerCase();
+      final id = 'usr-r${_next++}';
+      _accounts[email] = _Account({
+        'id': id,
+        'name': body['name'],
+        'email': email,
+        'role': 'student',
+        'isActive': true,
+        'departmentId': body['departmentId'],
+        if (body['departmentId'] != null) 'department': department,
+      }, body['password'] as String);
+      return _json({'user': _accounts[email]!.user}, 201);
+    }
 
     // Everything else needs a valid token.
     final auth = req.headers['Authorization'] ?? '';
@@ -132,6 +147,50 @@ class FakeBackend {
         return _error(403, 'This is not a ${body['role']} account.');
       }
       return _json({'user': acc.user});
+    }
+
+    if (req.method == 'GET' && path == '/explore/search') {
+      final q = (req.url.queryParameters['q'] ?? '').trim().toLowerCase();
+      final depts = [
+        {...department, 'courses': Fixtures.courses.length, 'teachers': 2},
+      ];
+      if (q.isEmpty) {
+        return _json({'query': '', 'departments': depts, 'courses': []});
+      }
+      final qCode = q.replaceAll(' ', '');
+      return _json({
+        'query': q,
+        'departments': depts
+            .where((d) => '${d['name']} ${d['code']}'.toLowerCase().contains(q))
+            .toList(),
+        'courses': [
+          for (final c in Fixtures.courses)
+            if (c.code.toLowerCase().replaceAll(' ', '').contains(qCode) ||
+                c.title.toLowerCase().contains(q))
+              {
+                'department': department,
+                'course': c.toMap(),
+                'classes': Fixtures.schedules
+                    .where((x) => x.courseCode == c.code)
+                    .map((x) => x.toMap())
+                    .toList(),
+                'teachers': Fixtures.teachers.map((t) => t.toMap()).toList(),
+                'exams': Fixtures.exams
+                    .where((e) => e.courseCode == c.code)
+                    .map((e) => e.toMap())
+                    .toList(),
+              },
+        ],
+      });
+    }
+    if (req.method == 'GET' && path == '/explore/departments/1') {
+      return _json({
+        'department': department,
+        'courses': Fixtures.courses.map((c) => c.toMap()).toList(),
+        'teachers': Fixtures.teachers.map((t) => t.toMap()).toList(),
+        'schedules': Fixtures.schedules.map((x) => x.toMap()).toList(),
+        'exams': Fixtures.exams.map((e) => e.toMap()).toList(),
+      });
     }
 
     if (req.method == 'GET') {

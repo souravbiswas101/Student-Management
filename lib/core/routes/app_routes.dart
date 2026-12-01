@@ -8,6 +8,7 @@ import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/auth/role_select_screen.dart';
 import '../../features/auth/setup_admin_screen.dart';
+import '../../features/explore/explore_screen.dart';
 import '../../features/splash/splash_screen.dart';
 import '../../features/student/student_shell.dart';
 import '../../features/teacher/teacher_shell.dart';
@@ -25,9 +26,12 @@ class AppRoutes {
   static const String teacherHome = '/teacher';
   static const String studentHome = '/student';
   static const String departments = '/departments';
+  static const String explore = '/explore';
 
-  /// The main admin starts on the department list.
+  /// The main admin starts on the department list; an account without a
+  /// department starts on the university-wide search.
   static String homeFor(AppUser user) => switch (user.role) {
+    _ when !user.isSuper && user.departmentId == null => explore,
     UserRole.admin => user.isSuper ? departments : adminHome,
     UserRole.teacher => teacherHome,
     UserRole.student => studentHome,
@@ -44,6 +48,7 @@ class AppRoutes {
       teacherHome => const TeacherShell(),
       studentHome => const StudentShell(),
       departments => const DepartmentsScreen(),
+      explore => const ExploreScreen(),
       _ => const RoleSelectScreen(),
     };
     return MaterialPageRoute(builder: (_) => page, settings: settings);

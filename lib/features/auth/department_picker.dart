@@ -167,9 +167,11 @@ class DepartmentPickerField extends FormField<Department> {
     required Department? value,
     required ValueChanged<Department> onChanged,
     String label = 'Department',
+    bool required = true,
   }) : super(
          initialValue: value,
-         validator: (v) => v == null ? 'Choose your department' : null,
+         validator: (v) =>
+             required && v == null ? 'Choose your department' : null,
          builder: (state) {
            final current = state.value;
            return InkWell(

@@ -11,7 +11,8 @@ import '../../providers/auth_provider.dart';
 import 'auth_form_header.dart';
 import 'department_picker.dart';
 
-/// Students create their own account (Admin can turn it off later).
+/// Anyone creates their own (read-only) account; the department is
+/// optional. Admin can turn the account off later.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -45,28 +46,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
         name: _name.text,
         email: _email.text,
         password: _password.text,
-        departmentId: _department!.id,
+        departmentId: _department?.id,
       ),
       success: 'Welcome! Your account is ready.',
     );
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
+      final user = context.read<AuthProvider>().currentUser!;
       Navigator.of(context)
-          .pushNamedAndRemoveUntil(AppRoutes.studentHome, (_) => false);
+          .pushNamedAndRemoveUntil(AppRoutes.homeFor(user), (_) => false);
     }
   }
 
   Future<void> _google() async {
     final auth = context.read<AuthProvider>();
-    if (_department == null) {
-      showAppSnack(context, 'Choose your department first.', error: true);
-      return;
-    }
     setState(() => _busy = true);
     try {
-      await auth.selectDepartment(_department!);
-      final user = await auth.signInWithGoogle(role: UserRole.student);
+      final user = await auth.signInWithGoogle(
+        role: UserRole.student,
+        department: _department,
+      );
       if (user == null || !mounted) return; // picker closed
       Navigator.of(context)
           .pushNamedAndRemoveUntil(AppRoutes.homeFor(user), (_) => false);
@@ -87,9 +87,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final departments = auth.departments;
-    _department ??=
-        auth.selectedDepartment ??
-        (departments.length == 1 ? departments.first : null);
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -103,17 +100,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AuthFormHeader(
-                      title: 'Student sign up',
-                      subtitle: UserRole.student.description,
+                    const AuthFormHeader(
+                      title: 'Create an account',
+                      subtitle:
+                          'Search every department, its classes and exams.',
                     ),
-                    DepartmentPickerField(
-                      departments: departments,
-                      value: _department,
-                      label: 'Department',
-                      onChanged: (v) => setState(() => _department = v),
-                    ),
-                    const SizedBox(height: 14),
+                    if (departments.isNotEmpty) ...[
+                      DepartmentPickerField(
+                        departments: departments,
+                        value: _department,
+                        label: 'Department (optional)',
+                        required: false,
+                        onChanged: (v) => setState(() => _department = v),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     TextFormField(
                       controller: _name,
                       textInputAction: TextInputAction.next,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../core/services/api_client.dart';
 import '../models/app_user.dart';
 import '../models/department.dart';
+import '../models/explore.dart';
 import '../models/teacher.dart';
 import '../models/user_role.dart';
 
@@ -61,18 +62,19 @@ class EduTrackApi {
     );
   }
 
-  /// Students create their own account (the app then signs in).
+  /// Anyone can create their own (student, read-only) account; the
+  /// department is optional. The app then signs in.
   Future<AppUser> registerStudent({
     required String name,
     required String email,
     required String password,
-    required int departmentId,
+    int? departmentId,
   }) async => _userOf(
     await client.post('/auth/register', {
       'name': name.trim(),
       'email': email.trim(),
       'password': password,
-      'departmentId': departmentId,
+      'departmentId': ?departmentId,
     }),
   );
 
@@ -104,11 +106,11 @@ class EduTrackApi {
   /// has none yet — a student, or (first-time setup only) the main admin.
   Future<AppUser> googleAccount({
     required UserRole role,
-    required int departmentId,
+    int? departmentId,
   }) async => _userOf(
     await client.post('/auth/google', {
       'role': role.name,
-      'departmentId': departmentId,
+      'departmentId': ?departmentId,
     }),
   );
 
@@ -124,6 +126,23 @@ class EduTrackApi {
   static AppUser _userOf(dynamic body) => AppUser.fromMap(
     (body as Map<String, dynamic>)['user'] as Map<String, dynamic>,
   );
+
+  // ---------- Every department (read-only, anyone logged in) ----------
+
+  /// Departments (name / code / faculty) and courses (code / title) of
+  /// the whole university. An empty [query] lists every department.
+  Future<ExploreResult> exploreSearch(String query) async =>
+      ExploreResult.fromMap(
+        await client.get(
+          '/explore/search?q=${Uri.encodeQueryComponent(query.trim())}',
+        ) as Map<String, dynamic>,
+      );
+
+  /// Everything of one department: courses, teachers, routine, exams.
+  Future<DepartmentDetail> exploreDepartment(int id) async =>
+      DepartmentDetail.fromMap(
+        await client.get('/explore/departments/$id') as Map<String, dynamic>,
+      );
 
   // ---------- Admin ----------
 

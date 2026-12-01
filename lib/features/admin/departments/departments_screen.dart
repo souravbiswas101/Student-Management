@@ -14,6 +14,7 @@ import '../../auth/auth_form_header.dart';
 import '../../auth/auth_guard.dart';
 import '../../auth/department_picker.dart';
 import '../upload/csv_upload_screen.dart';
+import '../../explore/explore_button.dart';
 
 /// Main admin home: every department of the university.
 ///
@@ -122,6 +123,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
           appBar: AppBar(
             title: const Text('Departments'),
             actions: [
+              const ExploreButton(),
               IconButton(
                 tooltip: 'Upload department list',
                 icon: const Icon(Icons.upload_file_rounded),

@@ -10,6 +10,7 @@ import '../shared/reminder_settings_view.dart';
 import '../shared/sync_button.dart';
 import '../shared/today_view.dart';
 import '../shared/weekly_routine_view.dart';
+import '../explore/explore_button.dart';
 
 /// Student area (view only): today's classes, full routine, global search
 /// (teacher → routine, course code → classes + exams), and class alarms.
@@ -55,6 +56,7 @@ class _StudentHomeState extends State<_StudentHome> {
       appBar: AppBar(
         title: Text(_titles[_tab]),
         actions: [
+          const ExploreButton(),
           const SyncButton(),
           IconButton(
             tooltip: 'Log out',

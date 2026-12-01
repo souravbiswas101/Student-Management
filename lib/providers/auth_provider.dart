@@ -153,6 +153,12 @@ class AuthProvider extends ChangeNotifier {
             .firstOrNull;
         if (_selected == null) await store.remove(_deptKey);
       }
+      // A department the main admin had open may have been deleted.
+      if (_acting != null && !_departments.any((d) => d.id == _acting!.id)) {
+        _acting = null;
+        client.departmentOverride = null;
+        await store.remove(_actingKey);
+      }
       if (_selected == null && _departments.length == 1) {
         _selected = _departments.first;
       }
@@ -199,19 +205,26 @@ class AuthProvider extends ChangeNotifier {
   /// department. On a brand-new server ([needsSetup]) the first Google
   /// admin becomes the main admin; after that, teachers and admins must
   /// have been added by the admin.
-  /// Without [role] only an existing account can log in.
-  Future<AppUser?> signInWithGoogle({UserRole? role}) async {
-    final dept = _selected ?? _departments.firstOrNull;
+  /// Without [role] only an existing account can log in. A new student
+  /// joins [department] (may be null: no department, can still explore).
+  Future<AppUser?> signInWithGoogle({
+    UserRole? role,
+    Department? department,
+  }) async {
+    final dept = role == UserRole.student
+        ? department
+        : _selected ?? _departments.firstOrNull;
     final makesAccount =
         role == UserRole.student || (role == UserRole.admin && _needsSetup);
-    if (makesAccount && dept == null) {
+    // A student may sign up without a department; the main admin needs one.
+    if (role == UserRole.admin && makesAccount && dept == null) {
       throw const ValidationException('Choose your department first.');
     }
     if (!await login.signInWithGoogle()) return null;
     if (makesAccount) {
       client.tokenProvider = login.idToken;
       try {
-        await api.googleAccount(role: role!, departmentId: dept!.id);
+        await api.googleAccount(role: role!, departmentId: dept?.id);
       } catch (_) {
         client.tokenProvider = null;
         await login.signOut();
@@ -220,7 +233,7 @@ class AuthProvider extends ChangeNotifier {
     }
     final user = await _openSession(
       role: role,
-      departmentId: role == null ? null : dept?.id,
+      departmentId: role == UserRole.admin ? dept?.id : null,
     );
     if (_needsSetup) await refreshStatus();
     return user;
@@ -230,7 +243,7 @@ class AuthProvider extends ChangeNotifier {
     required String name,
     required String email,
     required String password,
-    required int departmentId,
+    int? departmentId,
   }) async {
     await api.registerStudent(
       name: name,
