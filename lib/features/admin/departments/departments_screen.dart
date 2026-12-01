@@ -179,10 +179,6 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                     onAddAdmin: () => _addAdmin(d),
                     onDelete: () => _delete(d),
                   ),
-                if (_items != null && _items!.length < 3) ...[
-                  const SizedBox(height: 12),
-                  const _HowToCard(),
-                ],
               ],
             ),
           ),
@@ -392,39 +388,6 @@ class _DepartmentTile extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HowToCard extends StatelessWidget {
-  const _HowToCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Card(
-      child: Padding(
-        padding: EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Adding the other departments',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
-            SizedBox(height: 6),
-            Text(
-              '1. Tap "Add department", or upload a list of all departments '
-              '(Excel, Word, PDF, CSV or text) with the ⬆ button.\n'
-              '2. Open the department → Syllabus → ⬆ to upload its syllabus '
-              'file.\n'
-              '3. "Department admins" so that department can manage its '
-              'own teachers, routine and exams.\n'
-              'Teachers and students choose their department when they log in.',
-              style: TextStyle(color: AppColors.textSecondary, height: 1.4),
-            ),
-          ],
         ),
       ),
     );

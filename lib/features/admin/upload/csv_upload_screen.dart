@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -278,80 +277,6 @@ class _CsvUploadScreenState extends State<CsvUploadScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Any file works',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Excel (.xlsx), Word (.docx), PDF, CSV, text or JSON — '
-                    'pick one or many. Columns can be in any order; a header '
-                    'row helps. Old .xls/.doc: "Save as" .xlsx/.docx first. '
-                    'Scanned pictures can\'t be read.',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Columns',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    kind.help,
-                    style: const TextStyle(color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: SelectableText(
-                      kind.template,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => setState(() {
-                          _text.text = kind.template;
-                          _fileName = null;
-                        }),
-                        icon: const Icon(Icons.edit_note_rounded),
-                        label: const Text('Use template'),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: kind.template),
-                          );
-                          if (context.mounted) {
-                            showAppSnack(context, 'Template copied');
-                          }
-                        },
-                        icon: const Icon(Icons.copy_rounded),
-                        label: const Text('Copy'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
             onPressed: _busy || _converting ? null : _pickFiles,
