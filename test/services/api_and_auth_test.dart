@@ -57,6 +57,19 @@ void main() {
       expect(auth.needsSetup, isFalse);
     });
 
+    test(
+      'Login page Google (no role): a new Google user gets an account',
+      () async {
+        server.googleEmail = 'someone.new@gmail.com';
+        final user = await auth.signInWithGoogle();
+        expect(user!.role, UserRole.student);
+        expect(
+          server.requests.map((r) => r.url.path),
+          containsAllInOrder(['/api/auth/google', '/api/auth/session']),
+        );
+      },
+    );
+
     test('Continue with Google: closing the picker does nothing', () async {
       await auth.refreshStatus();
       server.googleEmail = null;

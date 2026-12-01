@@ -175,11 +175,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       icon: const _GoogleMark(),
                       label: const Text('Continue with Google'),
                     ),
-                    if (role == UserRole.student) ...[
+                    if (role == null || role == UserRole.student) ...[
                       const SizedBox(height: 6),
                       const Text(
-                        'New student? Google makes your account in your '
-                        'chosen department.',
+                        'No account yet? Google makes one for you.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12.5),
                       ),

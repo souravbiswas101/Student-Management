@@ -205,17 +205,23 @@ class AuthProvider extends ChangeNotifier {
   /// department. On a brand-new server ([needsSetup]) the first Google
   /// admin becomes the main admin; after that, teachers and admins must
   /// have been added by the admin.
-  /// Without [role] only an existing account can log in. A new student
-  /// joins [department] (may be null: no department, can still explore).
+  /// Without [role] (login page) the server's role is used; a Google login
+  /// with no account yet gets a student account. A new student joins
+  /// [department] (may be null: no department, can still explore).
   Future<AppUser?> signInWithGoogle({
     UserRole? role,
     Department? department,
   }) async {
-    final dept = role == UserRole.student
+    final dept = role == UserRole.student || role == null
         ? department
         : _selected ?? _departments.firstOrNull;
+    // Login page (no role): anyone may sign up, so a Google login without
+    // an account gets a read-only one. Existing accounts (admin, teacher)
+    // are just linked by the server, never changed.
     final makesAccount =
-        role == UserRole.student || (role == UserRole.admin && _needsSetup);
+        role == null ||
+        role == UserRole.student ||
+        (role == UserRole.admin && _needsSetup);
     // A student may sign up without a department; the main admin needs one.
     if (role == UserRole.admin && makesAccount && dept == null) {
       throw const ValidationException('Choose your department first.');
@@ -224,7 +230,10 @@ class AuthProvider extends ChangeNotifier {
     if (makesAccount) {
       client.tokenProvider = login.idToken;
       try {
-        await api.googleAccount(role: role!, departmentId: dept?.id);
+        await api.googleAccount(
+          role: role ?? UserRole.student,
+          departmentId: dept?.id,
+        );
       } catch (_) {
         client.tokenProvider = null;
         await login.signOut();
