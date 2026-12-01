@@ -219,7 +219,7 @@ void main() {
     expect(courses.count, 3);
     expect(schedules.count, 4);
     expect(exams.count, 1);
-    expect(users.count, 3); // admin only
+    expect(users.count, 4); // admin only (incl. the main admin)
     expect(store.getString('cache/courses'), isNotNull);
 
     await auth.logout();

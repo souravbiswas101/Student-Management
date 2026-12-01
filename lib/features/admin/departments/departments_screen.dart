@@ -66,43 +66,17 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
   }
 
   Future<void> _edit([Department? d]) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => _DepartmentDialog(
-        api: _api,
-        existing: d,
-        faculties: {
-          for (final x in _items ?? const <Department>[])
-            if (x.faculty.isNotEmpty) x.faculty,
-        }.toList()..sort(),
-      ),
-    );
-    if (saved == true) _load();
+    if (await showDepartmentEditor(context, existing: d, others: _items)) {
+      _load();
+    }
   }
 
   Future<void> _addAdmin(Department d) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => _AdminDialog(api: _api, department: d),
-    );
-    if (saved == true) _load();
+    if (await showAddDepartmentAdmin(context, d)) _load();
   }
 
   Future<void> _delete(Department d) async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete ${d.code}?',
-      message:
-          '${d.name} and its syllabus, teachers, routine and exams will be '
-          'deleted. A department that still has accounts can\'t be deleted.',
-    );
-    if (!ok || !mounted) return;
-    final done = await runWithFeedback(
-      context,
-      () => _api.deleteDepartment(d.id),
-      success: '${d.code} deleted',
-    );
-    if (done) _load();
+    if (await deleteDepartmentWithConfirm(context, d)) _load();
   }
 
   Future<void> _uploadList() async {
@@ -216,6 +190,69 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
       },
     );
   }
+}
+
+// ---------- Used here and on the search / department pages ----------
+
+/// Add (no [existing]) or edit a department. True when saved. [others]
+/// only suggests faculty names already in use.
+Future<bool> showDepartmentEditor(
+  BuildContext context, {
+  Department? existing,
+  List<Department>? others,
+}) async {
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (_) => _DepartmentDialog(
+      api: context.read<EduTrackApi>(),
+      existing: existing,
+      faculties: {
+        for (final x in others ?? const <Department>[])
+          if (x.faculty.isNotEmpty) x.faculty,
+      }.toList()..sort(),
+    ),
+  );
+  if (saved == true && context.mounted) {
+    context.read<AuthProvider>().refreshStatus();
+  }
+  return saved == true;
+}
+
+/// Gives [department] its admin login. True when added.
+Future<bool> showAddDepartmentAdmin(
+  BuildContext context,
+  Department department,
+) async {
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (_) =>
+        _AdminDialog(api: context.read<EduTrackApi>(), department: department),
+  );
+  return saved == true;
+}
+
+/// Asks first, then deletes. True when deleted.
+Future<bool> deleteDepartmentWithConfirm(
+  BuildContext context,
+  Department d,
+) async {
+  final ok = await confirmDialog(
+    context,
+    title: 'Delete ${d.code}?',
+    message:
+        '${d.name} and its syllabus, teachers, routine and exams will be '
+        'deleted. A department that still has accounts can\'t be deleted.',
+  );
+  if (!ok || !context.mounted) return false;
+  final api = context.read<EduTrackApi>();
+  final auth = context.read<AuthProvider>();
+  final done = await runWithFeedback(
+    context,
+    () => api.deleteDepartment(d.id),
+    success: '${d.code} deleted',
+  );
+  if (done) auth.refreshStatus();
+  return done;
 }
 
 class _DepartmentTile extends StatelessWidget {

@@ -168,4 +168,56 @@ void main() {
     expect(find.text('Search all departments'), findsOneWidget);
     expect(find.text('All departments (1)'), findsOneWidget);
   });
+
+  testWidgets('main admin adds, edits and deletes a department from search', (
+    tester,
+  ) async {
+    final server = FakeBackend();
+    await _startApp(tester, server);
+    await _login(tester, 'owner@uni.edu', 'owner12');
+    await tester.tap(find.byKey(const Key('open-explore')));
+    await tester.pumpAndSettle();
+    expect(find.text('All departments (1)'), findsOneWidget);
+
+    // Create.
+    await tester.tap(find.byKey(const Key('add-department')));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextFormField)).at(0),
+      'Department of Computer Science',
+    );
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextFormField)).at(1),
+      'CSE',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('All departments (2)'), findsOneWidget);
+    expect(find.text('Department of Computer Science'), findsOneWidget);
+
+    // Edit.
+    await tester.tap(find.byKey(const Key('department-menu-CSE')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit name / code / faculty'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextFormField)).at(0),
+      'Department of CSE',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Department of CSE'), findsOneWidget);
+    expect(server.departments.last['name'], 'Department of CSE');
+
+    // Delete.
+    await tester.tap(find.byKey(const Key('department-menu-CSE')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('All departments (1)'), findsOneWidget);
+    expect(server.departments, hasLength(1));
+  });
 }

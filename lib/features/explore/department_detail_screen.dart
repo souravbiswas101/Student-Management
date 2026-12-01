@@ -12,6 +12,7 @@ import '../../data/models/exam.dart';
 import '../../data/models/explore.dart';
 import '../../data/services/edutrack_api.dart';
 import '../../providers/auth_provider.dart';
+import '../admin/departments/departments_screen.dart';
 import '../shared/class_tile.dart';
 import '../shared/course_offering_card.dart';
 import '../shared/teacher_routine_card.dart';
@@ -62,6 +63,16 @@ class _DepartmentDetailScreenState extends State<DepartmentDetailScreen> {
     if (mounted) _load();
   }
 
+  Future<void> _edit(Department d) async {
+    if (await showDepartmentEditor(context, existing: d)) _load();
+  }
+
+  Future<void> _delete(Department d) async {
+    if (await deleteDepartmentWithConfirm(context, d) && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isSuper = context.watch<AuthProvider>().isSuper;
@@ -74,11 +85,47 @@ class _DepartmentDetailScreenState extends State<DepartmentDetailScreen> {
           title: Text(dept.shortName, overflow: TextOverflow.ellipsis),
           actions: [
             if (isSuper)
-              IconButton(
+              PopupMenuButton<String>(
                 key: const Key('manage-department'),
-                tooltip: 'Manage this department',
+                tooltip: 'Manage',
                 icon: const Icon(Icons.edit_note_rounded),
-                onPressed: _manage,
+                onSelected: (v) => switch (v) {
+                  'manage' => _manage(),
+                  'edit' => _edit(dept),
+                  'admin' => showAddDepartmentAdmin(context, dept),
+                  _ => _delete(dept),
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'manage',
+                    child: ListTile(
+                      leading: Icon(Icons.admin_panel_settings_outlined),
+                      title: Text('Open admin panel'),
+                      subtitle: Text('Teachers, syllabus, routine, exams'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'edit',
+                    child: ListTile(
+                      leading: Icon(Icons.edit_outlined),
+                      title: Text('Edit name / code / faculty'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'admin',
+                    child: ListTile(
+                      leading: Icon(Icons.person_add_alt_1_rounded),
+                      title: Text('Add department admin'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: ListTile(
+                      leading: Icon(Icons.delete_outline, color: Colors.red),
+                      title: Text('Delete department'),
+                    ),
+                  ),
+                ],
               ),
             IconButton(
               tooltip: 'Refresh',

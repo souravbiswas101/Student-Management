@@ -30,7 +30,23 @@ class FakeBackend {
       teacherId: 'tch-1',
     );
     _add('usr-s1', 'Sadia Islam', 'sadia@psy.edu', 'student', 'study12');
+    // The university's main admin: no department of their own.
+    _accounts['owner@uni.edu'] = _Account({
+      'id': 'usr-owner',
+      'name': 'Owner Biswas',
+      'email': 'owner@uni.edu',
+      'role': 'admin',
+      'isActive': true,
+      'isSuper': true,
+      'departmentId': null,
+    }, 'owner12');
   }
+
+  /// Departments the main admin can add / edit / delete.
+  final departments = <Map<String, dynamic>>[
+    {...department},
+  ];
+  int _nextDept = 2;
 
   static const department = {
     'id': 1,
@@ -102,7 +118,7 @@ class FakeBackend {
       return _json({
         'needsSetup': needsSetup,
         'departments': [
-          {...department, 'hasAdmin': true},
+          for (final d in departments) {...d, 'hasAdmin': true},
         ],
       });
     }
@@ -152,7 +168,10 @@ class FakeBackend {
     if (req.method == 'GET' && path == '/explore/search') {
       final q = (req.url.queryParameters['q'] ?? '').trim().toLowerCase();
       final depts = [
-        {...department, 'courses': Fixtures.courses.length, 'teachers': 2},
+        for (final d in departments)
+          d['id'] == 1
+              ? {...d, 'courses': Fixtures.courses.length, 'teachers': 2}
+              : d,
       ];
       if (q.isEmpty) {
         return _json({'query': '', 'departments': depts, 'courses': []});
@@ -212,6 +231,40 @@ class FakeBackend {
     }
     if (acc.user['role'] != 'admin') {
       return _error(403, 'You do not have permission to do this.');
+    }
+    if (path.startsWith('/departments')) {
+      if (acc.user['isSuper'] != true) {
+        return _error(403, 'Only the main admin can do this.');
+      }
+      final id = int.tryParse(path.split('/').last);
+      final i = departments.indexWhere((d) => d['id'] == id);
+      if (req.method == 'GET' && path == '/departments') {
+        return _json(departments);
+      }
+      if (req.method == 'POST' && path == '/departments') {
+        final d = {
+          'id': _nextDept++,
+          'code': (body['code'] as String).toUpperCase(),
+          'name': body['name'],
+          'faculty': body['faculty'] ?? '',
+        };
+        departments.add(d);
+        return _json(d, 201);
+      }
+      if (i < 0) return _error(404, 'Department not found.');
+      if (req.method == 'PUT') {
+        departments[i] = {
+          'id': id,
+          'code': (body['code'] as String).toUpperCase(),
+          'name': body['name'],
+          'faculty': body['faculty'] ?? '',
+        };
+        return _json(departments[i]);
+      }
+      if (req.method == 'DELETE') {
+        departments.removeAt(i);
+        return http.Response('', 204);
+      }
     }
     return _error(404, 'Not found.');
   }
