@@ -695,3 +695,45 @@ test('Continue with Google as admin: main admin only on a brand-new server', asy
     fresh.close();
   }
 });
+
+test('main admin without a home department: every department can be deleted', async () => {
+  const fb = fakeFirebase();
+  const fresh = openTestDb();
+  seedDepartments(fresh);
+  const srv = createApp(fresh, { firebase: fb, logRequests: false }).listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const url = `http://127.0.0.1:${srv.address().port}/api`;
+  const req = (method, p, token, { body, dept } = {}) => fetch(url + p, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${token}`,
+      ...(dept ? { 'x-department-id': String(dept) } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then(async (r) => ({ status: r.status, body: r.status === 204 ? null : await r.json() }));
+  try {
+    const psy = fresh.prepare("SELECT id FROM departments WHERE code = 'PSY'").get().id;
+    const owner = fb.signInWithGoogle('owner@gmail.com', 'Owner').token;
+    assert.equal((await req('POST', '/auth/google', owner, { body: { role: 'admin', departmentId: psy } })).status, 201);
+    fresh.prepare('UPDATE users SET department_id = NULL WHERE is_super = 1').run();
+
+    const s = await req('POST', '/auth/session', owner, { body: {} });
+    assert.equal(s.status, 200);
+    assert.equal(s.body.user.departmentId, null);
+
+    // Department-scoped data needs a department opened first.
+    assert.equal((await req('GET', '/teachers', owner)).status, 400);
+    assert.equal((await req('GET', '/courses', owner, { dept: psy })).status, 200);
+
+    const cse = await req('POST', '/departments', owner, { body: { code: 'CSE', name: 'Computer Science', faculty: '' } });
+    assert.equal(cse.status, 201, JSON.stringify(cse.body));
+    assert.equal((await req('GET', '/departments', owner)).body.length, 2);
+    assert.equal((await req('DELETE', `/departments/${psy}`, owner)).status, 204);
+    assert.equal((await req('DELETE', `/departments/${cse.body.id}`, owner)).status, 204);
+    assert.equal((await req('GET', '/departments', owner)).body.length, 0);
+  } finally {
+    srv.close();
+    fresh.close();
+  }
+});

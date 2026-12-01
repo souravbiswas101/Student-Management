@@ -100,6 +100,9 @@ CREATE INDEX IF NOT EXISTS idx_exams_dept ON exams(department_id);
 CREATE INDEX IF NOT EXISTS idx_teachers_dept ON teachers(department_id);
 CREATE INDEX IF NOT EXISTS idx_users_dept ON users(department_id);
 
+-- pg-2: the main admin may belong to no department (works in all of them).
+ALTER TABLE users ALTER COLUMN department_id DROP NOT NULL;
+
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;
 
@@ -109,7 +112,7 @@ ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
  * already has this version skips the schema at start — Vercel starts cold
  * often and every statement is a network round trip.
  */
-const SCHEMA_VERSION = 'pg-1';
+const SCHEMA_VERSION = 'pg-2';
 
 /** Supabase (or any Postgres) from a connection string. */
 function openDb(url, { ca } = {}) {

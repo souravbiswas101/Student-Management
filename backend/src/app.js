@@ -56,6 +56,14 @@ function createApp(db, config) {
   const api = express.Router();
   const acc = accounts(db, config.firebase);
   api.use(authenticate(db, config.firebase));
+  // A main admin without a home department must open one first
+  // (X-Department-Id) for anything except the department list itself.
+  api.use((req, _res, next) => {
+    if (req.user.department_id == null && !req.path.startsWith('/departments')) {
+      return next(bad('Open a department first.'));
+    }
+    next();
+  });
   api.use('/users', require('./routes/users')(db, acc));
   api.use('/teachers', require('./routes/teachers')(db, acc));
   api.use('/courses', require('./routes/courses')(db));
