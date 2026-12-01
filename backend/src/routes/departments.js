@@ -13,7 +13,9 @@ const { toUser, toDepartment, str, isEmail, requireFields, parseCsv } = require(
  *   PUT    /departments/:id          { code, name, faculty }
  *   DELETE /departments/:id          only when it has no accounts
  *   GET    /departments/:id/admins
- *   POST   /departments/:id/admins   { name, email, password } — the department's admin
+ *   POST   /departments/:id/admins   { email } of a registered account, or
+ *                                     { name, email, password } for a new login
+ *   DELETE /departments/:id/admins/:userId   no longer admin (becomes student)
  */
 module.exports = function departmentRoutes(db, acc) {
   const r = express.Router();
@@ -130,22 +132,52 @@ module.exports = function departmentRoutes(db, acc) {
     res.json(rows.map((u) => toUser(u)));
   });
 
+  // Makes someone the department's admin (full control of that department):
+  //  - an email that already has an account (e.g. someone who registered
+  //    on the login page) → that account becomes this department's admin;
+  //  - a new email → a new admin login (name + password needed).
+  // The person logs in again afterwards and gets the admin pages.
   r.post('/:id/admins', async (req, res) => {
     const d = find(req.params.id);
-    requireFields(req.body, [['name', 'Name'], ['email', 'Email'], ['password', 'Password']]);
-    if (!isEmail(str(req.body.email))) throw bad('Enter a valid email.');
-    if (String(req.body.password).length < 6) throw bad('Password must be at least 6 characters.');
-    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(str(req.body.email))) {
-      throw conflict('This email is already registered.');
+    const email = str(req.body.email);
+    if (!isEmail(email)) throw bad('Enter a valid email.');
+    const existing = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (existing) {
+      if (existing.is_super) throw bad('The main admin already manages every department.');
+      if (existing.role === 'teacher') {
+        throw bad('This is a teacher login. Use another email for the admin.');
+      }
+      if (existing.role === 'admin' && existing.department_id === d.id) {
+        throw conflict(`${existing.name} is already an admin of ${d.code}.`);
+      }
+      db.prepare(
+        `UPDATE users SET role = 'admin', department_id = ?, teacher_id = NULL, is_active = 1,
+                tokens_valid_after = ? WHERE id = ?`,
+      ).run(d.id, Math.floor(Date.now() / 1000), existing.id);
+      return res.json(toUser(db.prepare('SELECT * FROM users WHERE id = ?').get(existing.id)));
     }
+    requireFields(req.body, [['name', 'Name'], ['password', 'Password']]);
+    if (String(req.body.password).length < 6) throw bad('Password must be at least 6 characters.');
     const id = await acc.createAccount({
       departmentId: d.id,
       name: str(req.body.name),
-      email: str(req.body.email),
+      email,
       password: String(req.body.password),
       role: 'admin',
     });
     res.status(201).json(toUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
+  });
+
+  // No longer admin: the account stays (as a student of the department)
+  // and must log in again.
+  r.delete('/:id/admins/:userId', (req, res) => {
+    const d = find(req.params.id);
+    const u = db.prepare('SELECT * FROM users WHERE id = ? AND department_id = ?').get(req.params.userId, d.id);
+    if (!u || u.role !== 'admin') throw notFound('Admin not found.');
+    if (u.is_super) throw bad('The main admin cannot be removed here.');
+    db.prepare("UPDATE users SET role = 'student', tokens_valid_after = ? WHERE id = ?")
+      .run(Math.floor(Date.now() / 1000), u.id);
+    res.status(204).end();
   });
 
   return r;

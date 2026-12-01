@@ -296,16 +296,23 @@ class EduTrackApi {
       AppUser.fromMap(u as Map<String, dynamic>),
   ];
 
+  /// Makes [email] the department's admin. An email that already has an
+  /// account (e.g. registered on the login page) only needs the email; a
+  /// new email also needs [name] and [password] for its new login.
   Future<void> addDepartmentAdmin(
     int id, {
-    required String name,
     required String email,
-    required String password,
+    String? name,
+    String? password,
   }) => client.post('/departments/$id/admins', {
-    'name': name.trim(),
     'email': email.trim(),
-    'password': password,
+    'name': ?name?.trim(),
+    'password': ?password,
   });
+
+  /// The account stays, as a read-only student of the department.
+  Future<void> removeDepartmentAdmin(int id, String userId) =>
+      client.delete('/departments/$id/admins/$userId');
 
   Future<void> deleteWholeRoutine() => client.delete('/schedules');
 

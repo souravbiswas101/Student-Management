@@ -10,10 +10,10 @@ import '../../../data/models/department.dart';
 import '../../../data/models/user_role.dart';
 import '../../../data/services/edutrack_api.dart';
 import '../../../providers/auth_provider.dart';
-import '../../auth/auth_form_header.dart';
 import '../../auth/auth_guard.dart';
 import '../../auth/department_picker.dart';
 import '../upload/csv_upload_screen.dart';
+import 'department_admins_screen.dart';
 import '../../explore/explore_button.dart';
 
 /// Main admin home: every department of the university.
@@ -72,7 +72,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
   }
 
   Future<void> _addAdmin(Department d) async {
-    if (await showAddDepartmentAdmin(context, d)) _load();
+    if (await showDepartmentAdmins(context, d)) _load();
   }
 
   Future<void> _delete(Department d) async {
@@ -218,18 +218,18 @@ Future<bool> showDepartmentEditor(
   return saved == true;
 }
 
-/// Gives [department] its admin login. True when added.
-Future<bool> showAddDepartmentAdmin(
+/// The department's admins: see, add (a registered account or a new
+/// login) and remove. True when something changed.
+Future<bool> showDepartmentAdmins(
   BuildContext context,
   Department department,
-) async {
-  final saved = await showDialog<bool>(
-    context: context,
-    builder: (_) =>
-        _AdminDialog(api: context.read<EduTrackApi>(), department: department),
-  );
-  return saved == true;
-}
+) async =>
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => DepartmentAdminsScreen(department: department),
+      ),
+    ) ??
+    false;
 
 /// Asks first, then deletes. True when deleted.
 Future<bool> deleteDepartmentWithConfirm(
@@ -370,7 +370,7 @@ class _DepartmentTile extends StatelessWidget {
                     value: 'admin',
                     child: ListTile(
                       leading: Icon(Icons.person_add_alt_1_rounded),
-                      title: Text('Add department admin'),
+                      title: Text('Department admins'),
                     ),
                   ),
                   const PopupMenuItem(
@@ -419,7 +419,7 @@ class _HowToCard extends StatelessWidget {
               '(Excel, Word, PDF, CSV or text) with the ⬆ button.\n'
               '2. Open the department → Syllabus → ⬆ to upload its syllabus '
               'file.\n'
-              '3. "Add department admin" so that department can manage its '
+              '3. "Department admins" so that department can manage its '
               'own teachers, routine and exams.\n'
               'Teachers and students choose their department when they log in.',
               style: TextStyle(color: AppColors.textSecondary, height: 1.4),
@@ -543,102 +543,6 @@ class _DepartmentDialogState extends State<_DepartmentDialog> {
         FilledButton(
           onPressed: _busy ? null : _save,
           child: const Text('Save'),
-        ),
-      ],
-    );
-  }
-}
-
-class _AdminDialog extends StatefulWidget {
-  const _AdminDialog({required this.api, required this.department});
-
-  final EduTrackApi api;
-  final Department department;
-
-  @override
-  State<_AdminDialog> createState() => _AdminDialogState();
-}
-
-class _AdminDialogState extends State<_AdminDialog> {
-  final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _email.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() => _busy = true);
-    final ok = await runWithFeedback(
-      context,
-      () => widget.api.addDepartmentAdmin(
-        widget.department.id,
-        name: _name.text,
-        email: _email.text,
-        password: _password.text,
-      ),
-      success: 'Admin added to ${widget.department.code}',
-    );
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (ok) Navigator.pop(context, true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Admin for ${widget.department.code}'),
-      content: Form(
-        key: _form,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'This person will log in as Admin from '
-                '${widget.department.name} and manage only that department.',
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _name,
-                textCapitalization: TextCapitalization.words,
-                validator: (v) => Validators.required(v, 'Name'),
-                decoration: const InputDecoration(labelText: 'Full name'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                validator: Validators.email,
-                decoration: const InputDecoration(labelText: 'Email'),
-              ),
-              const SizedBox(height: 12),
-              PasswordField(
-                controller: _password,
-                validator: Validators.password,
-                onSubmitted: (_) => _save(),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _save,
-          child: const Text('Add admin'),
         ),
       ],
     );

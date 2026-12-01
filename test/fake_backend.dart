@@ -94,6 +94,9 @@ class FakeBackend {
     }, password);
   }
 
+  String? accountRole(String email) =>
+      _accounts[email]?.user['role'] as String?;
+
   /// Admin turns the account off: its tokens stop working.
   void revoke(String email) => _accounts[email]!.active = false;
 
@@ -235,6 +238,46 @@ class FakeBackend {
     if (path.startsWith('/departments')) {
       if (acc.user['isSuper'] != true) {
         return _error(403, 'Only the main admin can do this.');
+      }
+      final parts = path.split('/'); // ['', 'departments', id, 'admins', …]
+      if (parts.length >= 4 && parts[3] == 'admins') {
+        final deptId = int.parse(parts[2]);
+        List<Map<String, dynamic>> admins() => [
+          for (final a in _accounts.values)
+            if (a.user['role'] == 'admin' &&
+                a.user['departmentId'] == deptId &&
+                a.user['isSuper'] != true)
+              a.user,
+        ];
+        if (req.method == 'GET') return _json(admins());
+        if (req.method == 'POST') {
+          final email = (body['email'] as String).toLowerCase();
+          final existing = _accounts[email];
+          if (existing != null) {
+            existing.user['role'] = 'admin';
+            existing.user['departmentId'] = deptId;
+            return _json(existing.user);
+          }
+          if (body['password'] == null) {
+            return _error(400, 'Password is required.');
+          }
+          _add(
+            'usr-a${_next++}',
+            body['name'] as String,
+            email,
+            'admin',
+            body['password'] as String,
+          );
+          _accounts[email]!.user['departmentId'] = deptId;
+          return _json(_accounts[email]!.user, 201);
+        }
+        if (req.method == 'DELETE') {
+          final a = _accounts.values.firstWhere(
+            (x) => x.user['id'] == parts[4],
+          );
+          a.user['role'] = 'student';
+          return http.Response('', 204);
+        }
       }
       final id = int.tryParse(path.split('/').last);
       final i = departments.indexWhere((d) => d['id'] == id);

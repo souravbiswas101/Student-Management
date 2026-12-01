@@ -220,4 +220,43 @@ void main() {
     expect(find.text('All departments (1)'), findsOneWidget);
     expect(server.departments, hasLength(1));
   });
+
+  testWidgets('main admin makes a registered account a department admin', (
+    tester,
+  ) async {
+    final server = FakeBackend();
+    await _startApp(tester, server);
+    await _login(tester, 'owner@uni.edu', 'owner12');
+    await tester.tap(find.byKey(const Key('open-explore')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('department-menu-PSY')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Department admins'));
+    await tester.pumpAndSettle();
+    expect(find.text('PSY admins'), findsOneWidget);
+    expect(find.text('Main Admin'), findsOneWidget); // admin@psy.edu
+
+    // Registered account → admin with just the email.
+    await tester.tap(find.byKey(const Key('add-department-admin')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      ),
+      'sadia@psy.edu',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Make admin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sadia Islam'), findsOneWidget);
+    expect(server.accountRole('sadia@psy.edu'), 'admin');
+
+    // Remove again → back to student.
+    await tester.tap(find.byTooltip('Remove as admin').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sadia Islam'), findsNothing);
+    expect(server.accountRole('sadia@psy.edu'), 'student');
+  });
 }

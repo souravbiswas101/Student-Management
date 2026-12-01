@@ -793,3 +793,62 @@ test('anyone can register without a department and explore every department', as
     fresh.close();
   }
 });
+
+test('main admin makes a registered account a department admin, and removes it', async () => {
+  const fb = fakeFirebase();
+  const fresh = openTestDb();
+  seedDepartments(fresh);
+  const srv = createApp(fresh, { firebase: fb, logRequests: false }).listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const url = `http://127.0.0.1:${srv.address().port}/api`;
+  const req = (method, p, token, body) => fetch(url + p, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then(async (r) => ({ status: r.status, body: r.status === 204 ? null : await r.json() }));
+  try {
+    const psy = fresh.prepare("SELECT id FROM departments WHERE code = 'PSY'").get().id;
+    const owner = fb.signInWithGoogle('owner@gmail.com', 'Owner').token;
+    await req('POST', '/auth/google', owner, { role: 'admin', departmentId: psy });
+    const cse = (await req('POST', '/departments', owner, { code: 'CSE', name: 'Computer Science', faculty: '' })).body.id;
+
+    // Someone registers on the general page (no department).
+    await req('POST', '/auth/register', null, { name: 'Rafi', email: 'rafi@x.edu', password: 'secret1' });
+    let tok = fb.signIn('rafi@x.edu', 'secret1').token;
+    assert.equal((await req('POST', '/courses', tok, { code: 'CSE 101', title: 'Intro', credit: 3, semester: 1 })).status, 400);
+
+    // Main admin: make that account CSE's admin — email only.
+    const made = await req('POST', `/departments/${cse}/admins`, owner, { email: 'rafi@x.edu' });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    assert.equal(made.body.role, 'admin');
+    assert.equal(made.body.departmentId, cse);
+    assert.equal((await req('POST', `/departments/${cse}/admins`, owner, { email: 'rafi@x.edu' })).status, 409);
+    const admins = await req('GET', `/departments/${cse}/admins`, owner);
+    assert.deepEqual(admins.body.map((u) => u.email), ['rafi@x.edu']);
+
+    // After logging in again: full control of CSE only.
+    await new Promise((r) => setTimeout(r, 1100)); // a new login time
+    tok = fb.signIn('rafi@x.edu', 'secret1').token;
+    const s = await req('POST', '/auth/session', tok, {});
+    assert.equal(s.body.user.role, 'admin');
+    assert.equal(s.body.user.department.code, 'CSE');
+    const course = await req('POST', '/courses', tok, { code: 'CSE 101', title: 'Intro', credit: 3, semester: 1 });
+    assert.equal(course.status, 201, JSON.stringify(course.body));
+    assert.equal((await req('GET', '/departments', tok)).status, 403);
+
+    // A new email needs name + password.
+    assert.equal((await req('POST', `/departments/${cse}/admins`, owner, { email: 'new@x.edu' })).status, 400);
+
+    // Removed: back to a student of CSE (read-only).
+    const userId = made.body.id;
+    assert.equal((await req('DELETE', `/departments/${cse}/admins/${userId}`, owner)).status, 204);
+    await new Promise((r) => setTimeout(r, 1100));
+    tok = fb.signIn('rafi@x.edu', 'secret1').token;
+    assert.equal((await req('POST', '/auth/session', tok, {})).body.user.role, 'student');
+    assert.equal((await req('POST', '/courses', tok, { code: 'CSE 102', title: 'X', credit: 3, semester: 1 })).status, 403);
+    assert.equal((await req('GET', `/departments/${cse}/admins`, owner)).body.length, 0);
+  } finally {
+    srv.close();
+    fresh.close();
+  }
+});

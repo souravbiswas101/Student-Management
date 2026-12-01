@@ -103,7 +103,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  Future<void> _addAdmin(Department d) => showAddDepartmentAdmin(context, d);
+  Future<void> _addAdmin(Department d) => showDepartmentAdmins(context, d);
 
   Future<void> _delete(Department d) async {
     if (await deleteDepartmentWithConfirm(context, d)) _search(_query);
@@ -340,7 +340,7 @@ class _DepartmentResult extends StatelessWidget {
                     value: 'admin',
                     child: ListTile(
                       leading: Icon(Icons.person_add_alt_1_rounded),
-                      title: Text('Add department admin'),
+                      title: Text('Department admins'),
                     ),
                   ),
                   PopupMenuItem(

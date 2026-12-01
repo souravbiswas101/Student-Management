@@ -92,7 +92,7 @@ class _DepartmentDetailScreenState extends State<DepartmentDetailScreen> {
                 onSelected: (v) => switch (v) {
                   'manage' => _manage(),
                   'edit' => _edit(dept),
-                  'admin' => showAddDepartmentAdmin(context, dept),
+                  'admin' => showDepartmentAdmins(context, dept),
                   _ => _delete(dept),
                 },
                 itemBuilder: (_) => const [
@@ -115,7 +115,7 @@ class _DepartmentDetailScreenState extends State<DepartmentDetailScreen> {
                     value: 'admin',
                     child: ListTile(
                       leading: Icon(Icons.person_add_alt_1_rounded),
-                      title: Text('Add department admin'),
+                      title: Text('Department admins'),
                     ),
                   ),
                   PopupMenuItem(
