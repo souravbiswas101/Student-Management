@@ -11,9 +11,10 @@ import 'auth_form_header.dart';
 import 'department_picker.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.role});
+  const LoginScreen({super.key, this.role});
 
-  final UserRole role;
+  /// Null = any account; the server decides the role and its home pages.
+  final UserRole? role;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -110,8 +111,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     AuthFormHeader(
-                      title: '${role.label} Login',
-                      subtitle: role.description,
+                      title: role == null ? 'Login' : '${role.label} Login',
+                      subtitle:
+                          role?.description ??
+                          'Admin, teacher or student — your pages open '
+                              'after login.',
                     ),
                     if (dept != null) ...[
                       Card(
@@ -122,11 +126,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             dept.name,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          subtitle: role == UserRole.admin
-                              ? const Text(
+                          subtitle: role == UserRole.student
+                              ? null
+                              : const Text(
                                   'Main admin can log in from any department',
-                                )
-                              : null,
+                                ),
                           trailing: auth.departments.length > 1
                               ? TextButton(
                                   onPressed: _busy ? null : _changeDepartment,
@@ -176,7 +180,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 22),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: role.color,
+                        backgroundColor: role?.color,
                       ),
                       onPressed: _busy ? null : _submit,
                       child: _busy
@@ -220,7 +224,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(fontSize: 12.5),
                       ),
                     ],
-                    if (role == UserRole.student) ...[
+                    if (role == null || role == UserRole.student) ...[
                       const SizedBox(height: 10),
                       TextButton(
                         onPressed: () =>
@@ -228,10 +232,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Text('New student? Create an account'),
                       ),
                     ],
-                    if (role == UserRole.teacher) ...[
+                    if (role == null || role == UserRole.teacher) ...[
                       const SizedBox(height: 14),
                       const Text(
-                        'Your login is created by the admin. '
+                        'Teachers: your login is created by the admin. '
                         'Contact the admin if you can\'t log in.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12.5),

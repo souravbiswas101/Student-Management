@@ -6,12 +6,12 @@ import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
 import '../../data/models/department.dart';
-import '../../data/models/user_role.dart';
 import '../../providers/auth_provider.dart';
 import 'department_picker.dart';
 
 /// Entry screen: choose the department (searchable, remembered on this
-/// phone), then Admin / Teacher / Student. Students can sign up.
+/// phone), then Login or Register. The account's role (admin / teacher /
+/// student) comes from the server after login and opens its own pages.
 class RoleSelectScreen extends StatelessWidget {
   const RoleSelectScreen({super.key});
 
@@ -26,14 +26,14 @@ class RoleSelectScreen extends StatelessWidget {
     return d;
   }
 
-  Future<void> _openLogin(BuildContext context, UserRole role) async {
+  Future<void> _open(BuildContext context, String route) async {
     final auth = context.read<AuthProvider>();
     if (auth.selectedDepartment == null && auth.departments.isNotEmpty) {
       final d = await _chooseDepartment(context);
       if (d == null || !context.mounted) return;
     }
     if (!context.mounted) return;
-    Navigator.of(context).pushNamed(AppRoutes.login, arguments: role);
+    Navigator.of(context).pushNamed(route);
   }
 
   @override
@@ -65,12 +65,6 @@ class RoleSelectScreen extends StatelessWidget {
               ),
               const SizedBox(height: 22),
             ],
-            const Text(
-              'Continue as',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 14),
             if (auth.serverError != null) ...[
               Card(
                 color: Theme.of(context).colorScheme.errorContainer,
@@ -85,10 +79,33 @@ class RoleSelectScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
             ],
-            for (final role in UserRole.values) ...[
-              _RoleCard(role: role, onTap: () => _openLogin(context, role)),
-              const SizedBox(height: 14),
-            ],
+            FilledButton.icon(
+              key: const Key('open-login'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+              ),
+              onPressed: () => _open(context, AppRoutes.login),
+              icon: const Icon(Icons.login_rounded),
+              label: const Text('Login', style: TextStyle(fontSize: 16)),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              key: const Key('open-register'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+              ),
+              onPressed: () => _open(context, AppRoutes.register),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('Register', style: TextStyle(fontSize: 16)),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Register is for students. Teachers and admins get their '
+              'login from the admin.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
             if (auth.needsSetup)
               TextButton.icon(
                 onPressed: () =>
@@ -142,68 +159,6 @@ class _DepartmentCard extends StatelessWidget {
         trailing: TextButton(
           onPressed: onTap,
           child: Text(d == null ? 'Choose' : 'Change'),
-        ),
-      ),
-    );
-  }
-}
-
-class _RoleCard extends StatelessWidget {
-  const _RoleCard({required this.role, required this.onTap});
-
-  final UserRole role;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: role.color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(role.icon, color: role.color, size: 30),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      role.label,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      role.description,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 18,
-                color: role.color,
-              ),
-            ],
-          ),
         ),
       ),
     );

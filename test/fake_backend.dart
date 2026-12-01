@@ -128,7 +128,7 @@ class FakeBackend {
     }
 
     if (req.method == 'POST' && path == '/auth/session') {
-      if (acc.user['role'] != body['role']) {
+      if (body['role'] != null && acc.user['role'] != body['role']) {
         return _error(403, 'This is not a ${body['role']} account.');
       }
       return _json({'user': acc.user});

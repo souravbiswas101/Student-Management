@@ -167,11 +167,12 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Firebase sign-in, then the server checks role + department.
+  /// Without [role] the server's role for this account is used.
   /// An account made before Firebase is moved over on its first login.
   Future<AppUser> signIn({
     required String email,
     required String password,
-    required UserRole role,
+    UserRole? role,
   }) async {
     try {
       await login.signIn(email, password);
@@ -193,7 +194,8 @@ class AuthProvider extends ChangeNotifier {
   /// department. On a brand-new server ([needsSetup]) the first Google
   /// admin becomes the main admin; after that, teachers and admins must
   /// have been added by the admin.
-  Future<AppUser?> signInWithGoogle({required UserRole role}) async {
+  /// Without [role] only an existing account can log in.
+  Future<AppUser?> signInWithGoogle({UserRole? role}) async {
     final dept = _selected ?? _departments.firstOrNull;
     final makesAccount =
         role == UserRole.student || (role == UserRole.admin && _needsSetup);
@@ -204,7 +206,7 @@ class AuthProvider extends ChangeNotifier {
     if (makesAccount) {
       client.tokenProvider = login.idToken;
       try {
-        await api.googleAccount(role: role, departmentId: dept!.id);
+        await api.googleAccount(role: role!, departmentId: dept!.id);
       } catch (_) {
         client.tokenProvider = null;
         await login.signOut();
@@ -273,10 +275,7 @@ class AuthProvider extends ChangeNotifier {
 
   /// After Firebase sign-in: the server confirms role + department.
   /// If it refuses, the Firebase login is ended again.
-  Future<AppUser> _openSession({
-    required UserRole role,
-    int? departmentId,
-  }) async {
+  Future<AppUser> _openSession({UserRole? role, int? departmentId}) async {
     final provider = login.idToken;
     client.tokenProvider = provider;
     final AppUser user;

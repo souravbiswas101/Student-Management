@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/errors/app_exception.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/feedback.dart';
@@ -53,6 +54,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (ok) {
       Navigator.of(context)
           .pushNamedAndRemoveUntil(AppRoutes.studentHome, (_) => false);
+    }
+  }
+
+  Future<void> _google() async {
+    final auth = context.read<AuthProvider>();
+    if (_department == null) {
+      showAppSnack(context, 'Choose your department first.', error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await auth.selectDepartment(_department!);
+      final user = await auth.signInWithGoogle(role: UserRole.student);
+      if (user == null || !mounted) return; // picker closed
+      Navigator.of(context)
+          .pushNamedAndRemoveUntil(AppRoutes.homeFor(user), (_) => false);
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(
+          context,
+          e is AppException ? e.message : '$e',
+          error: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -129,6 +156,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       onPressed: _busy ? null : _submit,
                       child: const Text('Create account'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      key: const Key('google-register'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      onPressed: _busy ? null : _google,
+                      child: const Text('Sign up with Google'),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () =>
+                                Navigator.of(context)
+                                    .pushReplacementNamed(AppRoutes.login),
+                      child: const Text('Already have an account? Login'),
                     ),
                   ],
                 ),

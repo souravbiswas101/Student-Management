@@ -28,16 +28,13 @@ Future<void> _startApp(WidgetTester tester, FakeBackend server) async {
   expect(find.text(AppConstants.appName), findsOneWidget);
   await tester.pump(AppConstants.splashDuration);
   await tester.pumpAndSettle();
-  expect(find.text('Continue as'), findsOneWidget);
+  expect(find.byKey(const Key('open-login')), findsOneWidget);
+  expect(find.byKey(const Key('open-register')), findsOneWidget);
 }
 
-Future<void> _login(
-  WidgetTester tester,
-  String role,
-  String email,
-  String password,
-) async {
-  await tester.tap(find.text(role));
+/// One Login button for everyone: the server's role opens the right home.
+Future<void> _login(WidgetTester tester, String email, String password) async {
+  await tester.tap(find.byKey(const Key('open-login')));
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextFormField).at(0), email);
   await tester.enterText(find.byType(TextFormField).at(1), password);
@@ -50,7 +47,7 @@ void main() {
     tester,
   ) async {
     await _startApp(tester, FakeBackend());
-    await _login(tester, 'Student', 'sadia@psy.edu', 'study12');
+    await _login(tester, 'sadia@psy.edu', 'study12');
     expect(find.text('Hello, Sadia 👋'), findsOneWidget);
 
     await tester.tap(find.text('Search').last);
@@ -79,7 +76,7 @@ void main() {
     tester,
   ) async {
     await _startApp(tester, FakeBackend());
-    await _login(tester, 'Teacher', 'rahima@psy.edu', 'teach123');
+    await _login(tester, 'rahima@psy.edu', 'teach123');
     expect(find.text('Hello, Dr. Rahima Khatun 👋'), findsOneWidget);
 
     await tester.tap(find.text('Routine').last);
@@ -90,7 +87,7 @@ void main() {
 
   testWidgets('admin sees the exams tab with an add button', (tester) async {
     await _startApp(tester, FakeBackend());
-    await _login(tester, 'Admin', 'admin@psy.edu', 'secret1');
+    await _login(tester, 'admin@psy.edu', 'secret1');
     expect(find.text('Hello, Main 👋'), findsOneWidget);
 
     await tester.tap(find.text('Exams').last);
@@ -99,17 +96,18 @@ void main() {
     expect(find.text('Add exam'), findsOneWidget);
   });
 
-  testWidgets('wrong password / wrong role show the server message', (
-    tester,
-  ) async {
-    await _startApp(tester, FakeBackend());
-    await _login(tester, 'Admin', 'admin@psy.edu', 'wrongpass');
-    expect(find.text('Wrong email or password.'), findsOneWidget);
+  testWidgets(
+    'wrong password shows the server message, then any role logs in',
+    (tester) async {
+      await _startApp(tester, FakeBackend());
+      await _login(tester, 'admin@psy.edu', 'wrongpass');
+      expect(find.text('Wrong email or password.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextFormField).at(0), 'sadia@psy.edu');
-    await tester.enterText(find.byType(TextFormField).at(1), 'study12');
-    await tester.tap(find.widgetWithText(FilledButton, 'Login'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('not a admin account'), findsOneWidget);
-  });
+      await tester.enterText(find.byType(TextFormField).at(0), 'sadia@psy.edu');
+      await tester.enterText(find.byType(TextFormField).at(1), 'study12');
+      await tester.tap(find.widgetWithText(FilledButton, 'Login'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hello, Sadia 👋'), findsOneWidget);
+    },
+  );
 }

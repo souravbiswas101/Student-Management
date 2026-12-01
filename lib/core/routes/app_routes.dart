@@ -38,9 +38,7 @@ class AppRoutes {
       splash => const SplashScreen(),
       setup => const SetupAdminScreen(),
       roleSelect => const RoleSelectScreen(),
-      login => LoginScreen(
-        role: settings.arguments as UserRole? ?? UserRole.teacher,
-      ),
+      login => LoginScreen(role: settings.arguments as UserRole?),
       register => const RegisterScreen(),
       adminHome => const AdminShell(),
       teacherHome => const TeacherShell(),

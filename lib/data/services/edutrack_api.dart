@@ -91,15 +91,14 @@ class EduTrackApi {
     }),
   );
 
-  /// Right after signing in: checks the chosen role and department, and
-  /// returns the EduTrack account.
-  Future<AppUser> session({required UserRole role, int? departmentId}) async =>
-      _userOf(
-        await client.post('/auth/session', {
-          'role': role.name,
-          'departmentId': ?departmentId,
-        }),
-      );
+  /// Right after signing in: checks the role (when one was chosen) and
+  /// department, and returns the EduTrack account with its real role.
+  Future<AppUser> session({UserRole? role, int? departmentId}) async => _userOf(
+    await client.post('/auth/session', {
+      'role': ?role?.name,
+      'departmentId': ?departmentId,
+    }),
+  );
 
   /// After "Continue with Google": makes the account if this Google login
   /// has none yet — a student, or (first-time setup only) the main admin.
