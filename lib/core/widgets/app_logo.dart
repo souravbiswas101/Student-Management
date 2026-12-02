@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 
-/// EduTrack logo: a graduation cap resting on an open book,
-/// inside a flat bottle-green badge. Drawn in code, so it stays
-/// sharp at any size and needs no image asset.
+/// EduTrack logo: an open book with a few lines of text and an amber
+/// bookmark, on a flat bottle-green tile. Drawn in code (sharp at any size,
+/// no image asset). The same drawing makes the launcher icon
+/// (tool/launcher_icons_test.dart).
 class AppLogo extends StatelessWidget {
   const AppLogo({super.key, this.size = 96});
 
@@ -12,90 +13,99 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(8),
+    return Semantics(
+      label: 'EduTrack logo',
+      image: true,
+      child: SizedBox.square(
+        dimension: size,
+        child: const CustomPaint(painter: LogoPainter()),
       ),
-      child: CustomPaint(painter: _LogoPainter()),
     );
   }
 }
 
-class _LogoPainter extends CustomPainter {
+class LogoPainter extends CustomPainter {
+  const LogoPainter({this.cornerRadius = 0.24});
+
+  /// Corner radius as a share of the side (0 = square).
+  final double cornerRadius;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width;
-    final white = Paint()..color = Colors.white;
-    final soft = Paint()..color = Colors.white.withValues(alpha: 0.75);
+    final s = size.shortestSide;
+    Offset p(double x, double y) => Offset(x * s, y * s);
 
-    // ---- Open book (two pages) ----
-    final leftPage = Path()
-      ..moveTo(s * 0.50, s * 0.58)
-      ..quadraticBezierTo(s * 0.36, s * 0.52, s * 0.20, s * 0.56)
-      ..lineTo(s * 0.20, s * 0.78)
-      ..quadraticBezierTo(s * 0.36, s * 0.74, s * 0.50, s * 0.80)
-      ..close();
-    final rightPage = Path()
-      ..moveTo(s * 0.50, s * 0.58)
-      ..quadraticBezierTo(s * 0.64, s * 0.52, s * 0.80, s * 0.56)
-      ..lineTo(s * 0.80, s * 0.78)
-      ..quadraticBezierTo(s * 0.64, s * 0.74, s * 0.50, s * 0.80)
-      ..close();
-    canvas.drawPath(leftPage, soft);
-    canvas.drawPath(rightPage, white);
-
-    // Spine line
-    canvas.drawLine(
-      Offset(s * 0.50, s * 0.58),
-      Offset(s * 0.50, s * 0.80),
-      Paint()
-        ..color = AppColors.primary.withValues(alpha: 0.5)
-        ..strokeWidth = s * 0.015,
+    // Tile.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Offset.zero & Size.square(s),
+        Radius.circular(s * cornerRadius),
+      ),
+      Paint()..color = AppPalette.accent,
     );
 
-    // ---- Graduation cap ----
-    final capTop = Path()
-      ..moveTo(s * 0.50, s * 0.18)
-      ..lineTo(s * 0.82, s * 0.32)
-      ..lineTo(s * 0.50, s * 0.46)
-      ..lineTo(s * 0.18, s * 0.32)
-      ..close();
-    canvas.drawPath(capTop, white);
+    // Pages: gentle curves meeting at the spine.
+    Path page({required bool left}) {
+      double x(double v) => left ? v : 1 - v;
+      return Path()
+        ..moveTo(p(0.5, 0.33).dx, p(0.5, 0.33).dy)
+        ..cubicTo(
+          p(x(0.43), 0.28).dx,
+          p(x(0.43), 0.28).dy,
+          p(x(0.31), 0.27).dx,
+          p(x(0.31), 0.27).dy,
+          p(x(0.20), 0.30).dx,
+          p(x(0.20), 0.30).dy,
+        )
+        ..lineTo(p(x(0.20), 0.71).dx, p(x(0.20), 0.71).dy)
+        ..cubicTo(
+          p(x(0.31), 0.68).dx,
+          p(x(0.31), 0.68).dy,
+          p(x(0.43), 0.69).dx,
+          p(x(0.43), 0.69).dy,
+          p(0.5, 0.74).dx,
+          p(0.5, 0.74).dy,
+        )
+        ..close();
+    }
 
-    final capBase = Path()
-      ..moveTo(s * 0.32, s * 0.38)
-      ..lineTo(s * 0.32, s * 0.48)
-      ..quadraticBezierTo(s * 0.50, s * 0.57, s * 0.68, s * 0.48)
-      ..lineTo(s * 0.68, s * 0.38)
-      ..lineTo(s * 0.50, s * 0.46)
-      ..close();
-    canvas.drawPath(capBase, soft);
+    canvas.drawPath(page(left: true), Paint()..color = AppPalette.accentTint);
+    canvas.drawPath(page(left: false), Paint()..color = Colors.white);
 
-    // ---- Tassel (amber accent) ----
-    final tassel = Paint()
-      ..color = AppColors.accent
-      ..strokeWidth = s * 0.025
+    // Lines of text on both pages.
+    final line = Paint()
+      ..color = AppPalette.accent.withValues(alpha: 0.32)
+      ..strokeWidth = s * 0.022
       ..strokeCap = StrokeCap.round;
+    for (final (y, short) in [(0.46, false), (0.54, false), (0.62, true)]) {
+      canvas.drawLine(p(0.27, y), p(short ? 0.37 : 0.43, y), line);
+      canvas.drawLine(p(0.57, y), p(short ? 0.63 : 0.73, y), line);
+    }
+
+    // Spine.
     canvas.drawLine(
-      Offset(s * 0.50, s * 0.32),
-      Offset(s * 0.76, s * 0.36),
-      tassel,
+      p(0.5, 0.34),
+      p(0.5, 0.73),
+      Paint()
+        ..color = AppPalette.accent
+        ..strokeWidth = s * 0.016
+        ..strokeCap = StrokeCap.round,
     );
-    canvas.drawLine(
-      Offset(s * 0.76, s * 0.36),
-      Offset(s * 0.76, s * 0.50),
-      tassel,
-    );
-    canvas.drawCircle(
-      Offset(s * 0.76, s * 0.52),
-      s * 0.035,
-      Paint()..color = AppColors.accent,
+
+    // Amber bookmark hanging from the right page.
+    canvas.drawPath(
+      Path()
+        ..moveTo(p(0.64, 0.27).dx, p(0.64, 0.27).dy)
+        ..lineTo(p(0.71, 0.27).dx, p(0.71, 0.27).dy)
+        ..lineTo(p(0.71, 0.41).dx, p(0.71, 0.41).dy)
+        ..lineTo(p(0.675, 0.38).dx, p(0.675, 0.38).dy)
+        ..lineTo(p(0.64, 0.41).dx, p(0.64, 0.41).dy)
+        ..close(),
+      Paint()..color = AppPalette.secondary,
     );
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant LogoPainter oldDelegate) =>
+      oldDelegate.cornerRadius != cornerRadius;
 }

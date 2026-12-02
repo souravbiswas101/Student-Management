@@ -1,8 +1,10 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/routes/app_routes.dart';
-import '../../core/widgets/feedback.dart';
+import '../../core/theme/theme.dart';
+import '../../core/widgets/widgets.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/user_role.dart';
 import '../../providers/auth_provider.dart';
@@ -59,13 +61,39 @@ class AuthGuard extends StatelessWidget {
 
 /// Logout with confirmation.
 Future<void> confirmLogout(BuildContext context) async {
-  final ok = await confirmDialog(
+  final ok = await ConfirmDialog.show(
     context,
     title: 'Log out?',
     message: 'You will need your email and password to log in again.',
     confirmLabel: 'Log out',
-    destructive: false,
   );
   if (!ok || !context.mounted) return;
   await context.read<AuthProvider>().logout();
+}
+
+/// The app bar's logout: icon + short label, the same on every screen.
+class LogoutButton extends StatelessWidget {
+  const LogoutButton({super.key, this.onPressed});
+
+  /// Default: ask, then log out.
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpace.xxs),
+      child: Tooltip(
+        message: 'Log out',
+        child: TextButton.icon(
+          onPressed: onPressed ?? () => confirmLogout(context),
+          style: TextButton.styleFrom(
+            foregroundColor: AppPalette.textMuted,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+          ),
+          icon: const Icon(LucideIcons.logOut, size: AppSizes.iconSmall),
+          label: const Text('Log out'),
+        ),
+      ),
+    );
+  }
 }

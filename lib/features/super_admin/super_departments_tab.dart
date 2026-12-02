@@ -89,11 +89,7 @@ class _SuperDepartmentsTabState extends State<SuperDepartmentsTab> {
             icon: const Icon(LucideIcons.fileUp),
             onPressed: _upload,
           ),
-          IconButton(
-            tooltip: 'Log out',
-            icon: const Icon(LucideIcons.logOut),
-            onPressed: () => confirmLogout(context),
-          ),
+          const LogoutButton(),
         ],
       ),
       floatingActionButton: all == null || all.isEmpty

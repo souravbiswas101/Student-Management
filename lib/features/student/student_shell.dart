@@ -55,14 +55,7 @@ class _StudentHomeState extends State<_StudentHome> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_titles[_tab]),
-        actions: [
-          const ExploreButton(),
-          IconButton(
-            tooltip: 'Log out',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () => confirmLogout(context),
-          ),
-        ],
+        actions: [const ExploreButton(), const LogoutButton()],
       ),
       body: SyncRefresh(
         child: IndexedStack(

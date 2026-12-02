@@ -103,14 +103,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Search all departments'),
-        actions: [
-          if (isHome)
-            IconButton(
-              tooltip: 'Log out',
-              icon: const Icon(Icons.logout_rounded),
-              onPressed: () => confirmLogout(context),
-            ),
-        ],
+        actions: [if (isHome) const LogoutButton()],
       ),
       body: Column(
         children: [

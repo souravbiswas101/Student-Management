@@ -111,11 +111,7 @@ class _AdminShellState extends State<AdminShell> {
                   ][_tab],
                 ),
               ),
-            IconButton(
-              tooltip: 'Log out',
-              icon: const Icon(Icons.logout_rounded),
-              onPressed: () => confirmLogout(context),
-            ),
+            const LogoutButton(),
           ],
         ),
         body: SyncRefresh(

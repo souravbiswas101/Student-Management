@@ -1,9 +1,11 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/routes/app_routes.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/theme.dart';
+import '../../core/widgets/widgets.dart';
 import '../../core/widgets/app_logo.dart';
 import '../../providers/auth_provider.dart';
 
@@ -22,71 +24,86 @@ class RoleSelectScreen extends StatelessWidget {
     final auth = context.watch<AuthProvider>();
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
-          children: [
-            const Center(child: AppLogo(size: 88)),
-            const SizedBox(height: 20),
-            const Text(
-              'Welcome to ${AppConstants.appName}',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
+        child: LayoutBuilder(
+          // Centred on the screen; scrolls only when it doesn't fit
+          // (small phones, large text).
+          builder: (context, box) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.lg,
+              vertical: AppSpace.xl,
             ),
-            const SizedBox(height: 24),
-            const SizedBox(height: 8),
-            if (auth.serverError != null) ...[
-              Card(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: ListTile(
-                  leading: const Icon(Icons.cloud_off_rounded),
-                  title: Text(auth.serverError!),
-                  trailing: TextButton(
-                    onPressed: auth.refreshStatus,
-                    child: const Text('Retry'),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: box.maxHeight - AppSpace.xl * 2,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Center(child: AppLogo(size: 96)),
+                      const SizedBox(height: AppSpace.lg),
+                      const Text(
+                        'Welcome to ${AppConstants.appName}',
+                        textAlign: TextAlign.center,
+                        style: AppType.display,
+                      ),
+                      const SizedBox(height: AppSpace.xs),
+                      const Text(
+                        'Class routine, syllabus and exams of your '
+                        'department, in one place.',
+                        textAlign: TextAlign.center,
+                        style: AppType.bodySmall,
+                      ),
+                      const SizedBox(height: AppSpace.xl),
+                      if (auth.serverError != null) ...[
+                        InlineAlert(message: auth.serverError!),
+                        const SizedBox(height: AppSpace.xs),
+                        AppButton.tertiary(
+                          label: 'Try again',
+                          icon: LucideIcons.refreshCw,
+                          onPressed: auth.refreshStatus,
+                        ),
+                        const SizedBox(height: AppSpace.md),
+                      ],
+                      AppButton(
+                        key: const Key('open-login'),
+                        label: 'Login',
+                        icon: LucideIcons.logIn,
+                        expand: true,
+                        onPressed: () => _open(context, AppRoutes.login),
+                      ),
+                      const SizedBox(height: AppSpace.sm),
+                      AppButton.secondary(
+                        key: const Key('open-register'),
+                        label: 'Register',
+                        icon: LucideIcons.userPlus,
+                        expand: true,
+                        onPressed: () => _open(context, AppRoutes.register),
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      const Text(
+                        'Register is for students. Teachers and admins get '
+                        'their login from the admin.',
+                        textAlign: TextAlign.center,
+                        style: AppType.caption,
+                      ),
+                      if (auth.needsSetup) ...[
+                        const SizedBox(height: AppSpace.md),
+                        AppButton.tertiary(
+                          label: 'First time? Set up the main admin',
+                          onPressed: () =>
+                              Navigator.of(context).pushNamed(AppRoutes.setup),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-            ],
-            FilledButton.icon(
-              key: const Key('open-login'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(54),
-              ),
-              onPressed: () => _open(context, AppRoutes.login),
-              icon: const Icon(Icons.login_rounded),
-              label: const Text('Login', style: TextStyle(fontSize: 16)),
             ),
-            const SizedBox(height: 14),
-            OutlinedButton.icon(
-              key: const Key('open-register'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(54),
-              ),
-              onPressed: () => _open(context, AppRoutes.register),
-              icon: const Icon(Icons.person_add_alt_1_rounded),
-              label: const Text('Register', style: TextStyle(fontSize: 16)),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Register is for students. Teachers and admins get their '
-              'login from the admin.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            if (auth.needsSetup)
-              TextButton.icon(
-                onPressed: () =>
-                    Navigator.of(context).pushNamed(AppRoutes.setup),
-                icon: const Icon(Icons.add_business_outlined),
-                label: const Text('First time? Set up the main admin'),
-              ),
-          ],
+          ),
         ),
       ),
     );

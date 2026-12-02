@@ -75,11 +75,7 @@ class _TeacherHomeState extends State<_TeacherHome> {
         title: Text(_titles[_tab]),
         actions: [
           const ExploreButton(),
-          IconButton(
-            tooltip: 'Log out',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: _logout,
-          ),
+          LogoutButton(onPressed: _logout),
         ],
       ),
       body: SyncRefresh(
