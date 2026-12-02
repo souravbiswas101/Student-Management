@@ -69,19 +69,60 @@ test('psychology syllabus is seeded and needs a first admin', async () => {
 
 test('setup creates the first admin once', async () => {
   const r = await call('POST', '/auth/setup', {
-    body: { name: 'Admin', email: 'admin@psy.edu', password: 'secret1', departmentCode: 'PSY' },
+    body: { name: 'Owner', email: 'owner@uni.edu', password: 'owner12', departmentCode: 'PSY' },
   });
   assert.equal(r.status, 201);
   assert.equal(r.body.user.role, 'admin');
   assert.equal(r.body.user.isSuper, true);
+  // The main admin belongs to no department.
+  assert.equal(r.body.user.departmentId, null);
   assert.equal(firebase.users.size, 1);
-  state.admin = (await login({ email: 'admin@psy.edu', password: 'secret1' })).body.token;
-  assert.ok(state.admin);
+  state.super = (await login({ email: 'owner@uni.edu', password: 'owner12' })).body.token;
+  assert.ok(state.super);
 
   const again = await call('POST', '/auth/setup', {
     body: { name: 'X', email: 'x@psy.edu', password: 'secret1', departmentCode: 'PSY' },
   });
   assert.equal(again.status, 409);
+});
+
+test('main admin makes the Psychology department admin', async () => {
+  const r = await call('POST', `/departments/${state.deptId}/admins`, {
+    token: state.super,
+    body: { name: 'Admin', email: 'admin@psy.edu', password: 'secret1' },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.isApproved, true);
+  state.admin = (await login({ email: 'admin@psy.edu', password: 'secret1' })).body.token;
+  assert.ok(state.admin);
+});
+
+test('the main admin never works inside a department', async () => {
+  for (const [method, path] of [
+    ['GET', '/courses'],
+    ['POST', '/courses'],
+    ['GET', '/teachers'],
+    ['GET', '/schedules'],
+    ['GET', '/users'],
+    ['GET', '/explore/search?q=psy'],
+    ['POST', '/admin/erase'],
+  ]) {
+    // Also with the old "open a department" header.
+    const r = await call(method, path, {
+      token: state.super,
+      dept: state.deptId,
+      body: method === 'GET' ? undefined : {},
+    });
+    assert.equal(r.status, 403, `${method} ${path}`);
+    assert.match(r.body.error, /departments and accounts only/);
+  }
+  const convert = await call('POST', '/import/convert', {
+    token: state.super,
+    body: { kind: 'syllabus', fileName: 'x.txt', data: Buffer.from('x').toString('base64') },
+  });
+  assert.equal(convert.status, 403);
+  assert.equal((await call('GET', '/departments', { token: state.super })).status, 200);
+  assert.equal((await call('GET', '/accounts', { token: state.super })).status, 200);
 });
 
 test('api needs a valid Firebase token', async () => {
@@ -117,7 +158,24 @@ test('student registers and is read-only', async () => {
   });
   assert.equal(r.status, 201);
   assert.equal(r.body.user.role, 'student');
+  assert.equal(r.body.user.isApproved, false);
   state.student = (await login({ email: 'stu@psy.edu', password: 'study12' })).body.token;
+
+  // Waiting for the main admin: logged in, but no data yet.
+  const waiting = await call('GET', '/schedules', { token: state.student });
+  assert.equal(waiting.status, 403);
+  assert.match(waiting.body.error, /waiting for approval/);
+  const me = await call('GET', '/auth/me', { token: state.student });
+  assert.equal(me.body.isApproved, false);
+
+  const pending = await call('GET', '/accounts?status=pending', { token: state.super });
+  assert.deepEqual(pending.body.map((u) => u.email), ['stu@psy.edu']);
+  assert.equal(pending.body[0].department.code, 'PSY');
+  // Department admins can't approve.
+  assert.equal((await call('POST', `/accounts/${r.body.user.id}/approve`, { token: state.admin })).status, 403);
+  const ok = await call('POST', `/accounts/${r.body.user.id}/approve`, { token: state.super });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.isApproved, true);
 
   assert.equal((await call('GET', '/schedules', { token: state.student })).status, 200);
   const write = await call('POST', '/courses', {
@@ -307,23 +365,23 @@ test('last admin cannot be disabled', async () => {
 
 test('main admin adds departments one by one and from a file', async () => {
   const add = await call('POST', '/departments', {
-    token: state.admin, body: { code: 'cse', name: 'Department of CSE', faculty: 'Faculty of Engineering' },
+    token: state.super, body: { code: 'cse', name: 'Department of CSE', faculty: 'Faculty of Engineering' },
   });
   assert.equal(add.status, 201);
   assert.equal(add.body.code, 'CSE');
   state.cse = add.body.id;
 
-  const dup = await call('POST', '/departments', { token: state.admin, body: { code: 'CSE', name: 'X' } });
+  const dup = await call('POST', '/departments', { token: state.super, body: { code: 'CSE', name: 'X' } });
   assert.equal(dup.status, 409);
 
   const up = await call('POST', '/departments/upload', {
-    token: state.admin,
+    token: state.super,
     body: { csv: 'code,name,faculty\nPHY,Department of Physics,Faculty of Science\nCSE,Computer Science & Engineering,Faculty of Engineering\n' },
   });
   assert.equal(up.status, 200);
   assert.deepEqual(up.body, { added: 1, updated: 1 });
 
-  const list = (await call('GET', '/departments', { token: state.admin })).body;
+  const list = (await call('GET', '/departments', { token: state.super })).body;
   assert.equal(list.length, 3);
   assert.equal(list.find((d) => d.code === 'PSY').courses > 40, true);
 
@@ -342,7 +400,7 @@ test('only the main admin manages departments; setup is closed', async () => {
 
 test('department admin works only in their department', async () => {
   const add = await call('POST', `/departments/${state.cse}/admins`, {
-    token: state.admin, body: { name: 'CSE Admin', email: 'admin@cse.edu', password: 'secret1' },
+    token: state.super, body: { name: 'CSE Admin', email: 'admin@cse.edu', password: 'secret1' },
   });
   assert.equal(add.status, 201);
 
@@ -361,35 +419,36 @@ test('department admin works only in their department', async () => {
   assert.equal((await call('GET', '/courses', { token: state.cseAdmin, dept: state.deptId })).body.length, 0);
   assert.equal((await call('GET', '/departments', { token: state.cseAdmin })).status, 403);
 
-  // Main admin can't be changed by a department admin.
+  // The main admin is in no department's account list and can't be
+  // changed by a department admin.
   const users = (await call('GET', '/users', { token: state.admin })).body;
-  const main = users.find((u) => u.isSuper);
-  const psyAdmin2 = await call('POST', '/users', {
-    token: state.admin, body: { name: 'PSY 2', email: 'admin2@psy.edu', password: 'secret1' },
-  });
-  assert.equal(psyAdmin2.status, 201);
-  const t2 = (await login({ email: 'admin2@psy.edu', password: 'secret1' })).body.token;
-  const kick = await call('PATCH', `/users/${main.id}`, { token: t2, body: { isActive: false } });
-  assert.equal(kick.status, 400);
+  assert.ok(users.every((u) => !u.isSuper));
+  const main = (await call('GET', '/auth/me', { token: state.super })).body;
+  const kick = await call('PATCH', `/users/${main.id}`, { token: state.admin, body: { isActive: false } });
+  assert.equal(kick.status, 404);
 });
 
-test('main admin opens another department with X-Department-Id', async () => {
+test('X-Department-Id no longer opens a department', async () => {
   const add = await call('POST', '/courses', {
-    token: state.admin,
+    token: state.super,
     dept: state.cse,
     body: { code: 'CSE 101', title: 'Structured Programming', credit: 3, semester: 1 },
   });
-  assert.equal(add.status, 201);
-  assert.equal((await call('GET', '/courses', { token: state.cseAdmin })).body.length, 1);
-  // Own department unchanged.
-  const psy = (await call('GET', '/courses', { token: state.admin })).body;
-  assert.ok(psy.every((c) => c.code !== 'CSE 101'));
+  assert.equal(add.status, 403);
+  // A department admin's header is ignored too: their own department only.
+  const viaHeader = await call('POST', '/courses', {
+    token: state.admin,
+    dept: state.cse,
+    body: { code: 'PSY 901', title: 'Own department', credit: 3, semester: 1 },
+  });
+  assert.equal(viaHeader.status, 201);
+  assert.equal((await call('GET', '/courses', { token: state.cseAdmin })).body.length, 0);
 });
 
 test('department with accounts cannot be deleted; empty one can', async () => {
-  assert.equal((await call('DELETE', `/departments/${state.cse}`, { token: state.admin })).status, 400);
-  const phy = (await call('GET', '/departments', { token: state.admin })).body.find((d) => d.code === 'PHY');
-  assert.equal((await call('DELETE', `/departments/${phy.id}`, { token: state.admin })).status, 204);
+  assert.equal((await call('DELETE', `/departments/${state.cse}`, { token: state.super })).status, 400);
+  const phy = (await call('GET', '/departments', { token: state.super })).body.find((d) => d.code === 'PHY');
+  assert.equal((await call('DELETE', `/departments/${phy.id}`, { token: state.super })).status, 204);
 });
 
 test('import/convert reads text, CSV with other headers and grids', async () => {
@@ -722,9 +781,9 @@ test('main admin without a home department: every department can be deleted', as
     assert.equal(s.status, 200);
     assert.equal(s.body.user.departmentId, null);
 
-    // Department-scoped data needs a department opened first.
-    assert.equal((await req('GET', '/teachers', owner)).status, 400);
-    assert.equal((await req('GET', '/courses', owner, { dept: psy })).status, 200);
+    // The main admin never opens a department's data.
+    assert.equal((await req('GET', '/teachers', owner)).status, 403);
+    assert.equal((await req('GET', '/courses', owner, { dept: psy })).status, 403);
 
     const cse = await req('POST', '/departments', owner, { body: { code: 'CSE', name: 'Computer Science', faculty: '' } });
     assert.equal(cse.status, 201, JSON.stringify(cse.body));
@@ -758,6 +817,15 @@ test('anyone can register without a department and explore every department', as
     const s = await req('POST', '/auth/session', tok, {});
     assert.equal(s.status, 200);
     assert.equal(s.body.user.role, 'student');
+    assert.equal(s.body.user.isApproved, false);
+
+    // Nothing until the main admin accepts the account.
+    assert.equal((await req('GET', '/explore/search', tok)).status, 403);
+    const owner = fb.signInWithGoogle('owner@gmail.com', 'Owner').token;
+    assert.equal((await req('POST', '/auth/google', owner, { role: 'admin' })).status, 201);
+    const waiting = await req('GET', '/accounts?status=pending', owner);
+    assert.deepEqual(waiting.body.map((u) => u.email), ['new@x.edu']);
+    assert.equal((await req('POST', `/accounts/${reg.body.user.id}/approve`, owner)).status, 200);
 
     // Own-department data needs a department; explore does not.
     assert.equal((await req('GET', '/courses', tok)).status, 400);
@@ -815,13 +883,16 @@ test('main admin makes a registered account a department admin, and removes it',
     // Someone registers on the general page (no department).
     await req('POST', '/auth/register', null, { name: 'Rafi', email: 'rafi@x.edu', password: 'secret1' });
     let tok = fb.signIn('rafi@x.edu', 'secret1').token;
-    assert.equal((await req('POST', '/courses', tok, { code: 'CSE 101', title: 'Intro', credit: 3, semester: 1 })).status, 400);
+    // Still waiting for approval: nothing yet.
+    assert.equal((await req('POST', '/courses', tok, { code: 'CSE 101', title: 'Intro', credit: 3, semester: 1 })).status, 403);
 
     // Main admin: make that account CSE's admin — email only.
     const made = await req('POST', `/departments/${cse}/admins`, owner, { email: 'rafi@x.edu' });
     assert.equal(made.status, 200, JSON.stringify(made.body));
     assert.equal(made.body.role, 'admin');
     assert.equal(made.body.departmentId, cse);
+    // Making someone a department admin also accepts their account.
+    assert.equal(made.body.isApproved, true);
     assert.equal((await req('POST', `/departments/${cse}/admins`, owner, { email: 'rafi@x.edu' })).status, 409);
     const admins = await req('GET', `/departments/${cse}/admins`, owner);
     assert.deepEqual(admins.body.map((u) => u.email), ['rafi@x.edu']);
@@ -851,4 +922,23 @@ test('main admin makes a registered account a department admin, and removes it',
     srv.close();
     fresh.close();
   }
+});
+
+test('main admin rejects a waiting account; approved ones are not deleted', async () => {
+  const r = await call('POST', '/auth/register', {
+    body: { name: 'Spam', email: 'spam@x.edu', password: 'secret1', departmentId: state.deptId },
+  });
+  assert.equal(r.status, 201);
+  const before = firebase.users.size;
+  assert.equal((await call('DELETE', `/accounts/${r.body.user.id}`, { token: state.admin })).status, 403);
+  assert.equal((await call('DELETE', `/accounts/${r.body.user.id}`, { token: state.super })).status, 204);
+  assert.equal(firebase.users.size, before - 1);
+  assert.equal((await login({ email: 'spam@x.edu', password: 'secret1' })).status, 401);
+
+  // An approved account can't be "rejected".
+  const all = await call('GET', '/accounts?status=approved', { token: state.super });
+  const stu = all.body.find((u) => u.email === 'stu@psy.edu');
+  assert.ok(stu);
+  assert.equal((await call('DELETE', `/accounts/${stu.id}`, { token: state.super })).status, 400);
+  assert.ok(all.body.every((u) => !u.isSuper));
 });

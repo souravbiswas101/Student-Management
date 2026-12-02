@@ -40,6 +40,10 @@ module.exports = function departmentRoutes(db, acc) {
       courses: n('SELECT COUNT(*) AS n FROM courses WHERE department_id = ?'),
       classes: n('SELECT COUNT(*) AS n FROM schedules WHERE department_id = ?'),
       hasAdmin: n("SELECT COUNT(*) AS n FROM users WHERE department_id = ? AND role = 'admin'") > 0,
+      adminNames: db
+        .prepare("SELECT name FROM users WHERE department_id = ? AND role = 'admin' ORDER BY name")
+        .all(d.id)
+        .map((u) => u.name),
     };
   };
 
@@ -152,7 +156,7 @@ module.exports = function departmentRoutes(db, acc) {
       }
       db.prepare(
         `UPDATE users SET role = 'admin', department_id = ?, teacher_id = NULL, is_active = 1,
-                tokens_valid_after = ? WHERE id = ?`,
+                is_approved = 1, tokens_valid_after = ? WHERE id = ?`,
       ).run(d.id, Math.floor(Date.now() / 1000), existing.id);
       return res.json(toUser(db.prepare('SELECT * FROM users WHERE id = ?').get(existing.id)));
     }

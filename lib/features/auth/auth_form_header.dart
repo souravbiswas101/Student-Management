@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
 
@@ -17,7 +18,12 @@ class AuthFormHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        const AppLogo(size: 80),
+        // Hidden entry to the design system preview.
+        GestureDetector(
+          onLongPress: () =>
+              Navigator.of(context).pushNamed(AppRoutes.designPreview),
+          child: const AppLogo(size: 80),
+        ),
         const SizedBox(height: 20),
         Text(
           title,

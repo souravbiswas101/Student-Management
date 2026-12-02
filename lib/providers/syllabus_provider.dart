@@ -36,6 +36,17 @@ class SyllabusProvider extends ChangeNotifier {
   List<ChangeNotifier> get _sources => [courses, schedules, teachers, exams];
 
   String _query = '';
+
+  /// Semester shown on the admin Courses tab (1–8).
+  int _semester = 1;
+  int get semester => _semester;
+
+  void setSemester(int value) {
+    if (value == _semester) return;
+    _semester = value;
+    notifyListeners();
+  }
+
   String get query => _query;
 
   bool get isLoading =>

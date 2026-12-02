@@ -114,13 +114,8 @@ class AuthProvider extends ChangeNotifier {
     } else if (saved != null) {
       client.tokenProvider = login.idToken;
       _user = AppUser.fromMap(jsonDecode(saved) as Map<String, dynamic>);
-      final acting = store.getString(_actingKey);
-      if (acting != null && _user!.isSuper) {
-        _acting = Department.fromMap(
-          jsonDecode(acting) as Map<String, dynamic>,
-        );
-        client.departmentOverride = _acting!.id;
-      }
+      // The main admin no longer opens departments (older versions did).
+      await store.remove(_actingKey);
     }
     final dept = store.getString(_deptKey);
     if (dept != null) {
@@ -280,6 +275,18 @@ class AuthProvider extends ChangeNotifier {
     await login.signIn(email, password);
     await _openSession(role: UserRole.admin, departmentId: departmentId);
     await refreshStatus();
+  }
+
+  /// Asks the server for the latest account (e.g. accepted meanwhile).
+  /// False when the server can't be reached.
+  Future<bool> reloadUser() async {
+    if (_user == null) return false;
+    try {
+      await _saveUser(await api.me());
+      return true;
+    } on AppException {
+      return false;
+    }
   }
 
   /// Through Firebase: checks the current password first.

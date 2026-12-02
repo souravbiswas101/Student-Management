@@ -49,7 +49,17 @@ function accounts(db, firebase) {
    * adds in the same transaction). Returns the new user id.
    */
   async function createAccount(
-    { departmentId, name, email, password, role, isActive = true, isSuper = false, teacherId = null },
+    {
+      departmentId,
+      name,
+      email,
+      password,
+      role,
+      isActive = true,
+      isSuper = false,
+      teacherId = null,
+      isApproved = true,
+    },
     inTx = () => {},
   ) {
     const login = await createLogin({ email, password, name, isActive });
@@ -58,9 +68,11 @@ function accounts(db, firebase) {
       tx(db, () => {
         inTx();
         db.prepare(
-          `INSERT INTO users (id, department_id, name, email, password_hash, role, is_active, is_super, teacher_id, firebase_uid)
-           VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)`,
-        ).run(id, departmentId, name, email, role, isActive ? 1 : 0, isSuper ? 1 : 0, teacherId, login.uid);
+          `INSERT INTO users (id, department_id, name, email, password_hash, role, is_active, is_super,
+                              teacher_id, firebase_uid, is_approved, created_at)
+           VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(id, departmentId, name, email, role, isActive ? 1 : 0, isSuper ? 1 : 0, teacherId, login.uid,
+          isApproved ? 1 : 0, Date.now());
       });
     } catch (e) {
       if (!login.reused) await firebase.deleteUser(login.uid).catch(() => {});
@@ -142,7 +154,6 @@ function verifyLogin(firebase) {
 
 function authenticate(db, firebase) {
   const findUser = db.prepare('SELECT * FROM users WHERE firebase_uid = ?');
-  const findDept = db.prepare('SELECT id FROM departments WHERE id = ?');
   const verify = verifyLogin(firebase);
   return (req, res, next) => verify(req, res, (err) => {
     if (err) return next(err);
@@ -155,15 +166,10 @@ function authenticate(db, firebase) {
     if (!user.is_active) {
       return next(new HttpError(401, 'Your access is disabled. Please contact the admin.'));
     }
-    // The main admin can work inside any department by sending
-    // "X-Department-Id"; everyone else always sees their own department.
-    const asDept = Number(req.get('x-department-id'));
-    if (user.is_super && asDept && asDept !== user.department_id) {
-      if (!findDept.get(asDept)) return next(new HttpError(404, 'Department not found.'));
-      req.user = { ...user, home_department_id: user.department_id, department_id: asDept };
-    } else {
-      req.user = user;
-    }
+    // Everyone works only in their own department. The main admin does not
+    // work inside departments at all (see app.js); "X-Department-Id" from
+    // older app versions is ignored.
+    req.user = user;
     next();
   });
 }

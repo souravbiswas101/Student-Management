@@ -12,6 +12,7 @@ class Department {
     this.students = 0,
     this.courses = 0,
     this.classes = 0,
+    this.adminNames = const [],
   });
 
   final int id;
@@ -28,6 +29,9 @@ class Department {
   final int students;
   final int courses;
   final int classes;
+
+  /// Names of the department's admins (main admin's list only).
+  final List<String> adminNames;
 
   /// "Psychology" from "Department of Psychology" (for compact labels).
   String get shortName => name.replaceFirst(
@@ -64,6 +68,9 @@ class Department {
       students: n('students'),
       courses: n('courses'),
       classes: n('classes'),
+      adminNames: [
+        for (final a in map['adminNames'] as List? ?? const []) a as String,
+      ],
     );
   }
 

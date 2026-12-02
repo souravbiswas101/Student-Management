@@ -103,6 +103,11 @@ CREATE INDEX IF NOT EXISTS idx_users_dept ON users(department_id);
 -- pg-2: the main admin may belong to no department (works in all of them).
 ALTER TABLE users ALTER COLUMN department_id DROP NOT NULL;
 
+-- pg-3: self-registered accounts wait for the main admin's approval.
+-- Accounts that already exist stay approved.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_approved INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at BIGINT NOT NULL DEFAULT 0;
+
 ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;
 
@@ -112,7 +117,7 @@ ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
  * already has this version skips the schema at start — Vercel starts cold
  * often and every statement is a network round trip.
  */
-const SCHEMA_VERSION = 'pg-2';
+const SCHEMA_VERSION = 'pg-3';
 
 /** Supabase (or any Postgres) from a connection string. */
 function openDb(url, { ca } = {}) {

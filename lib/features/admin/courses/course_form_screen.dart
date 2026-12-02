@@ -9,9 +9,12 @@ import '../../../providers/course_provider.dart';
 
 /// Admin: add or edit a syllabus course.
 class CourseFormScreen extends StatefulWidget {
-  const CourseFormScreen({super.key, this.existing});
+  const CourseFormScreen({super.key, this.existing, this.initialSemester});
 
   final Course? existing;
+
+  /// Semester picked for a new course (the one being viewed in the list).
+  final int? initialSemester;
 
   @override
   State<CourseFormScreen> createState() => _CourseFormScreenState();
@@ -24,9 +27,9 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
   late final _credit = TextEditingController(
     text: widget.existing == null ? '3' : _fmt(widget.existing!.credit),
   );
-  late final _semester = TextEditingController(
-    text: widget.existing?.semester.toString() ?? '1',
-  );
+  // Every department has semesters 1–8.
+  late int _semester =
+      (widget.existing?.semester ?? widget.initialSemester ?? 1).clamp(1, 8);
   late final _marks = TextEditingController(
     text: widget.existing?.marks.toString() ?? '100',
   );
@@ -41,7 +44,7 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
 
   @override
   void dispose() {
-    for (final c in [_code, _title, _credit, _semester, _marks, _description]) {
+    for (final c in [_code, _title, _credit, _marks, _description]) {
       c.dispose();
     }
     super.dispose();
@@ -54,7 +57,7 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
       code: _code.text.trim().toUpperCase().replaceAll(RegExp(r'[\s_-]+'), ' '),
       title: _title.text.trim(),
       credit: double.parse(_credit.text.trim()),
-      semester: int.parse(_semester.text.trim()),
+      semester: _semester,
       marks: int.parse(_marks.text.trim()),
       description: _description.text.trim(),
     );
@@ -119,16 +122,19 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: TextFormField(
-                    controller: _semester,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    validator: (v) {
-                      final n = int.tryParse(v?.trim() ?? '');
-                      return n == null || n < 1 ? 'Invalid semester' : null;
-                    },
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _semester,
+                    isExpanded: true,
+                    onChanged: (v) => setState(() => _semester = v ?? 1),
+                    items: [
+                      for (var n = 1; n <= 8; n++)
+                        DropdownMenuItem(
+                          value: n,
+                          child: Text(semesterLabel(n)),
+                        ),
+                    ],
                     decoration: const InputDecoration(
-                      labelText: 'Semester (1–8)',
+                      labelText: 'Semester',
                       prefixIcon: Icon(Icons.layers_outlined),
                     ),
                   ),
@@ -175,4 +181,15 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
       ),
     );
   }
+}
+
+/// 1 → "1st semester".
+String semesterLabel(int n) {
+  final suffix = switch (n) {
+    1 => 'st',
+    2 => 'nd',
+    3 => 'rd',
+    _ => 'th',
+  };
+  return '$n$suffix semester';
 }

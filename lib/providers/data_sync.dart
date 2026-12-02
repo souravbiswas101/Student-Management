@@ -76,9 +76,9 @@ class DataSync extends ChangeNotifier {
   Future<void> reloadAll() async {
     final user = auth.currentUser;
     if (user == null) return;
-    // A main admin with no home department has nothing to load until a
-    // department is opened.
-    if (user.departmentId == null && auth.actingDepartment == null) return;
+    // Nothing to load: the main admin works on departments and accounts
+    // only, and a waiting account gets no data until it is accepted.
+    if (user.isSuper || !user.isApproved || user.departmentId == null) return;
     _lastReload = _now();
     _busy = true;
     notifyListeners();

@@ -43,6 +43,7 @@ Future<bool> confirmDialog(
   required String title,
   required String message,
   String confirmLabel = 'Delete',
+  String cancelLabel = 'Cancel',
   bool destructive = true,
 }) async {
   final result = await showDialog<bool>(
@@ -53,7 +54,7 @@ Future<bool> confirmDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
+          child: Text(cancelLabel),
         ),
         FilledButton(
           style: destructive

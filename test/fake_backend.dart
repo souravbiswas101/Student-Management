@@ -100,6 +100,12 @@ class FakeBackend {
   /// Admin turns the account off: its tokens stop working.
   void revoke(String email) => _accounts[email]!.active = false;
 
+  /// What the main admin's "Accept" does.
+  void approve(String email) => _accounts[email]!.user['isApproved'] = true;
+
+  bool? isApproved(String email) =>
+      _accounts[email]?.user['isApproved'] as bool? ?? true;
+
   http.Response _json(Object? body, [int status = 200]) => http.Response(
     jsonEncode(body),
     status,
@@ -138,6 +144,9 @@ class FakeBackend {
         'email': email,
         'role': 'student',
         'isActive': true,
+        // Waits for the main admin, like the real server.
+        'isApproved': false,
+        'createdAt': DateTime(2026, 12, 2).millisecondsSinceEpoch,
         'departmentId': body['departmentId'],
         if (body['departmentId'] != null) 'department': department,
       }, body['password'] as String);
@@ -215,10 +224,44 @@ class FakeBackend {
       });
     }
 
+    if (req.method == 'GET' && path == '/auth/me') return _json(acc.user);
+    if (acc.user['isApproved'] == false) {
+      return _error(
+        403,
+        'Your account is waiting for approval by the main admin.',
+      );
+    }
+    if (path.startsWith('/accounts')) {
+      if (acc.user['isSuper'] != true) {
+        return _error(403, 'Only the main admin can do this.');
+      }
+      final parts = path.split('/'); // ['', 'accounts', id, 'approve']
+      if (req.method == 'GET') {
+        final status = req.url.queryParameters['status'];
+        return _json([
+          for (final a in _accounts.values)
+            if (a.user['isSuper'] != true &&
+                (status == null ||
+                    (status == 'pending') == (a.user['isApproved'] == false)))
+              a.user,
+        ]);
+      }
+      final a = _accounts.values
+          .where((x) => x.user['id'] == parts[2])
+          .firstOrNull;
+      if (a == null) return _error(404, 'Account not found.');
+      if (req.method == 'POST') {
+        a.user['isApproved'] = true;
+        return _json(a.user);
+      }
+      if (req.method == 'DELETE') {
+        _accounts.remove(a.user['email']);
+        return http.Response('', 204);
+      }
+    }
+
     if (req.method == 'GET') {
       switch (path) {
-        case '/auth/me':
-          return _json(acc.user);
         case '/teachers':
           return _json(Fixtures.teachers.map((t) => t.toMap()).toList());
         case '/courses':
@@ -256,6 +299,7 @@ class FakeBackend {
           if (existing != null) {
             existing.user['role'] = 'admin';
             existing.user['departmentId'] = deptId;
+            existing.user['isApproved'] = true;
             return _json(existing.user);
           }
           if (body['password'] == null) {
@@ -282,7 +326,24 @@ class FakeBackend {
       final id = int.tryParse(path.split('/').last);
       final i = departments.indexWhere((d) => d['id'] == id);
       if (req.method == 'GET' && path == '/departments') {
-        return _json(departments);
+        return _json([
+          for (final d in departments)
+            () {
+              final names = [
+                for (final a in _accounts.values)
+                  if (a.user['role'] == 'admin' &&
+                      a.user['departmentId'] == d['id'] &&
+                      a.user['isSuper'] != true)
+                    a.user['name'] as String,
+              ];
+              return {
+                ...d,
+                'adminNames': names,
+                'admins': names.length,
+                'hasAdmin': names.isNotEmpty,
+              };
+            }(),
+        ]);
       }
       if (req.method == 'POST' && path == '/departments') {
         final d = {

@@ -10,15 +10,36 @@ import '../../providers/auth_provider.dart';
 /// Only shows [builder] if the logged-in user has [role].
 /// If Admin removes their access, they are sent back to the start screen.
 class AuthGuard extends StatelessWidget {
-  const AuthGuard({super.key, required this.role, required this.builder});
+  const AuthGuard({
+    super.key,
+    required this.role,
+    required this.builder,
+    this.superOnly = false,
+  });
 
   final UserRole role;
+
+  /// The main admin's own pages. The main admin sees nothing else, and
+  /// nobody else sees these.
+  final bool superOnly;
   final Widget Function(BuildContext context, AppUser user) builder;
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final user = auth.currentUser;
+    // Signed in, but this page is not theirs (main admin in a department
+    // page, waiting account, ...): their own home instead.
+    if (user != null &&
+        (!user.isApproved || user.isSuper != superOnly) &&
+        user.role == role) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        Navigator.of(context)
+            .pushNamedAndRemoveUntil(AppRoutes.homeFor(user), (_) => false);
+      });
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     if (user == null || user.role != role) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/theme.dart';
 
+/// Shown when a list has nothing in it yet. A small outlined icon, a plain
+/// sentence, and optionally the one action that fixes it.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -20,40 +22,60 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 44, color: AppColors.primary),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            if (message != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                message!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.lg,
+          vertical: AppSpace.xl,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              StateIcon(icon: icon),
+              const SizedBox(height: AppSpace.md),
+              Text(title, textAlign: TextAlign.center, style: AppType.heading),
+              if (message != null) ...[
+                const SizedBox(height: AppSpace.xxs),
+                Text(
+                  message!,
+                  textAlign: TextAlign.center,
+                  style: AppType.bodySmall,
+                ),
+              ],
+              if (action != null) ...[
+                const SizedBox(height: AppSpace.lg),
+                action!,
+              ],
             ],
-            if (action != null) ...[const SizedBox(height: 18), action!],
-          ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// 48px bordered square holding a 22px icon. Shared by empty/error states.
+class StateIcon extends StatelessWidget {
+  const StateIcon({
+    super.key,
+    required this.icon,
+    this.color = AppPalette.textMuted,
+  });
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: AppSizes.touchTarget,
+      height: AppSizes.touchTarget,
+      decoration: BoxDecoration(
+        color: AppPalette.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppPalette.border),
+      ),
+      child: Icon(icon, size: AppSizes.icon, color: color),
     );
   }
 }

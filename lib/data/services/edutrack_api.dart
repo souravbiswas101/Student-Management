@@ -310,6 +310,22 @@ class EduTrackApi {
     'password': ?password,
   });
 
+  // ---------- Main admin: accounts ----------
+
+  /// [status]: 'pending' (waiting for approval), 'approved', or all.
+  Future<List<AppUser>> accounts({String? status}) async => [
+    for (final u in await client.get(
+      status == null ? '/accounts' : '/accounts?status=$status',
+    ) as List<dynamic>)
+      AppUser.fromMap(u as Map<String, dynamic>),
+  ];
+
+  Future<void> approveAccount(String id) =>
+      client.post('/accounts/$id/approve');
+
+  /// Removes a waiting account (and its login).
+  Future<void> rejectAccount(String id) => client.delete('/accounts/$id');
+
   /// The account stays, as a read-only student of the department.
   Future<void> removeDepartmentAdmin(int id, String userId) =>
       client.delete('/departments/$id/admins/$userId');

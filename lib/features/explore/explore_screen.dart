@@ -13,7 +13,6 @@ import '../../data/models/explore.dart';
 import '../../data/services/edutrack_api.dart';
 import '../../providers/auth_provider.dart';
 import '../auth/auth_guard.dart';
-import '../admin/departments/departments_screen.dart';
 import '../auth/department_picker.dart';
 import '../shared/course_offering_card.dart';
 import 'department_detail_screen.dart';
@@ -85,30 +84,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (mounted) _search(_query);
   }
 
-  // ---------- Main admin: add / edit / delete departments ----------
-
-  Future<void> _add() async {
-    if (await showDepartmentEditor(context, others: _result?.departments)) {
-      _search(_query);
-    }
-  }
-
-  Future<void> _edit(Department d) async {
-    if (await showDepartmentEditor(
-      context,
-      existing: d,
-      others: _result?.departments,
-    )) {
-      _search(_query);
-    }
-  }
-
-  Future<void> _addAdmin(Department d) => showDepartmentAdmins(context, d);
-
-  Future<void> _delete(Department d) async {
-    if (await deleteDepartmentWithConfirm(context, d)) _search(_query);
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -122,27 +97,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final isHome = !Navigator.of(context).canPop();
-    final canManage = user.isSuper;
     final r = _result;
     final searching = _query.trim().isNotEmpty;
 
     return Scaffold(
-      floatingActionButton: canManage
-          ? FloatingActionButton.extended(
-              key: const Key('add-department'),
-              onPressed: _add,
-              icon: const Icon(Icons.add_business_rounded),
-              label: const Text('Add department'),
-            )
-          : null,
       appBar: AppBar(
         title: const Text('Search all departments'),
         actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => _search(_query),
-          ),
           if (isHome)
             IconButton(
               tooltip: 'Log out',
@@ -159,7 +120,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Hello, ${user.name.split(' ').first} 👋',
+                  'Hello, ${user.name.split(' ').first}',
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
@@ -182,7 +143,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => _search(_query),
-              child: _body(r, searching, canManage),
+              child: _body(r, searching),
             ),
           ),
         ],
@@ -190,7 +151,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _body(ExploreResult? r, bool searching, bool canManage) {
+  Widget _body(ExploreResult? r, bool searching) {
     if (_error != null && r == null) {
       return ListView(
         children: [
@@ -215,15 +176,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
             message: searching
                 ? 'Try a department name, a course code (e.g. PSY 102) '
                       'or part of a course title.'
-                : canManage
-                ? 'Tap "Add department" to create the first one.'
-                : 'Departments appear here once the admin adds them.',
+                : 'Departments appear here once the main admin adds them.',
           ),
         ],
       );
     }
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, 4, 16, canManage ? 96 : 24),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         if (r.departments.isNotEmpty) ...[
           _SectionTitle(
@@ -232,13 +191,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 : 'All departments (${r.departments.length})',
           ),
           for (final d in r.departments)
-            _DepartmentResult(
-              department: d,
-              onTap: () => _openDepartment(d),
-              onEdit: canManage ? () => _edit(d) : null,
-              onAddAdmin: canManage ? () => _addAdmin(d) : null,
-              onDelete: canManage ? () => _delete(d) : null,
-            ),
+            _DepartmentResult(department: d, onTap: () => _openDepartment(d)),
         ],
         if (r.courses.isNotEmpty) ...[
           _SectionTitle('Courses (${r.courses.length})'),
@@ -284,21 +237,10 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _DepartmentResult extends StatelessWidget {
-  const _DepartmentResult({
-    required this.department,
-    required this.onTap,
-    this.onEdit,
-    this.onAddAdmin,
-    this.onDelete,
-  });
+  const _DepartmentResult({required this.department, required this.onTap});
 
   final Department department;
   final VoidCallback onTap;
-
-  /// Main admin only (null = no ⋮ menu).
-  final VoidCallback? onEdit;
-  final VoidCallback? onAddAdmin;
-  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -318,40 +260,7 @@ class _DepartmentResult extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         subtitle: Text(info),
-        trailing: onEdit == null
-            ? const Icon(Icons.chevron_right_rounded)
-            : PopupMenuButton<String>(
-                key: Key('department-menu-${d.code}'),
-                tooltip: 'Options',
-                onSelected: (v) => switch (v) {
-                  'edit' => onEdit!(),
-                  'admin' => onAddAdmin?.call(),
-                  _ => onDelete?.call(),
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: ListTile(
-                      leading: Icon(Icons.edit_outlined),
-                      title: Text('Edit name / code / faculty'),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'admin',
-                    child: ListTile(
-                      leading: Icon(Icons.person_add_alt_1_rounded),
-                      title: Text('Department admins'),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: ListTile(
-                      leading: Icon(Icons.delete_outline, color: Colors.red),
-                      title: Text('Delete'),
-                    ),
-                  ),
-                ],
-              ),
+        trailing: const Icon(Icons.chevron_right_rounded),
       ),
     );
   }

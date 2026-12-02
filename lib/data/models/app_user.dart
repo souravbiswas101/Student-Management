@@ -16,6 +16,8 @@ class AppUser {
     this.teacherId,
     this.departmentId,
     this.department,
+    this.isApproved = true,
+    this.createdAt,
   });
 
   final String id;
@@ -24,9 +26,16 @@ class AppUser {
   final UserRole role;
   final bool isActive;
 
-  /// The university-wide main admin: adds departments and their admins,
-  /// and can open any department.
+  /// The university-wide main admin: creates departments, accepts new
+  /// accounts and assigns each department's admin. It never works inside
+  /// a department.
   final bool isSuper;
+
+  /// False while a self-registered account waits for the main admin.
+  final bool isApproved;
+
+  /// When the account was made (main admin's account list).
+  final DateTime? createdAt;
 
   /// For teacher accounts: links the login to a Teacher profile.
   final String? teacherId;
@@ -46,6 +55,8 @@ class AppUser {
     teacherId: teacherId,
     departmentId: departmentId,
     department: department,
+    isApproved: isApproved,
+    createdAt: createdAt,
   );
 
   Map<String, dynamic> toMap() => {
@@ -57,6 +68,7 @@ class AppUser {
     'isSuper': isSuper,
     'teacherId': teacherId,
     'departmentId': departmentId,
+    'isApproved': isApproved,
     if (department != null) 'department': department!.toMap(),
   };
 
@@ -72,5 +84,11 @@ class AppUser {
     department: map['department'] is Map<String, dynamic>
         ? Department.fromMap(map['department'] as Map<String, dynamic>)
         : null,
+    isApproved: map['isApproved'] as bool? ?? true,
+    createdAt: (map['createdAt'] as num?) == null || map['createdAt'] == 0
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(
+            (map['createdAt'] as num).toInt(),
+          ),
   );
 }

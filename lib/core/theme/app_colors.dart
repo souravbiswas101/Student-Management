@@ -1,27 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Brand colour palette for EduTrack.
+import 'app_tokens.dart';
+
+/// Older colour names still used by existing screens, now mapped onto the
+/// design system palette. New code should use [AppPalette] directly.
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF4F46E5); // Indigo
-  static const Color primaryDark = Color(0xFF3730A3);
-  static const Color secondary = Color(0xFF14B8A6); // Teal
-  static const Color accent = Color(0xFFF59E0B); // Amber
+  static const Color primary = AppPalette.accent;
+  static const Color primaryDark = AppPalette.accentPressed;
+  static const Color secondary = AppPalette.secondary;
+  static const Color accent = AppPalette.secondary;
 
-  static const Color background = Color(0xFFF6F7FB);
-  static const Color surface = Colors.white;
-  static const Color textPrimary = Color(0xFF1F2937);
-  static const Color textSecondary = Color(0xFF6B7280);
+  static const Color background = AppPalette.background;
+  static const Color surface = AppPalette.surface;
+  static const Color textPrimary = AppPalette.text;
+  static const Color textSecondary = AppPalette.textMuted;
 
-  // Role colours
-  static const Color admin = Color(0xFF4F46E5);
-  static const Color teacher = Color(0xFF0EA5E9);
-  static const Color student = Color(0xFF14B8A6);
-
-  static const LinearGradient brandGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [primary, Color(0xFF6366F1), secondary],
-  );
+  // Role colours: kept calm on purpose (roles are not status).
+  static const Color admin = AppPalette.accent;
+  static const Color teacher = AppPalette.secondary;
+  static const Color student = AppPalette.textMuted;
 }

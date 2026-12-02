@@ -10,7 +10,7 @@ import 'package:student_management_app/data/services/edutrack_api.dart';
 import 'fake_backend.dart';
 import 'fixtures.dart';
 
-Future<void> _startApp(WidgetTester tester, FakeBackend server) async {
+Future<void> startApp(WidgetTester tester, FakeBackend server) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 2.6;
   addTearDown(tester.view.reset);
@@ -34,7 +34,7 @@ Future<void> _startApp(WidgetTester tester, FakeBackend server) async {
 }
 
 /// One Login button for everyone: the server's role opens the right home.
-Future<void> _login(WidgetTester tester, String email, String password) async {
+Future<void> login(WidgetTester tester, String email, String password) async {
   await tester.tap(find.byKey(const Key('open-login')));
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextFormField).at(0), email);
@@ -47,8 +47,8 @@ void main() {
   testWidgets('student: search teacher → routine, course code → exams', (
     tester,
   ) async {
-    await _startApp(tester, FakeBackend());
-    await _login(tester, 'sadia@psy.edu', 'study12');
+    await startApp(tester, FakeBackend());
+    await login(tester, 'sadia@psy.edu', 'study12');
     expect(find.text('Hello, Sadia 👋'), findsOneWidget);
 
     await tester.tap(find.text('Search').last);
@@ -76,8 +76,8 @@ void main() {
   testWidgets('teacher sees only their own routine (read-only)', (
     tester,
   ) async {
-    await _startApp(tester, FakeBackend());
-    await _login(tester, 'rahima@psy.edu', 'teach123');
+    await startApp(tester, FakeBackend());
+    await login(tester, 'rahima@psy.edu', 'teach123');
     expect(find.text('Hello, Dr. Rahima Khatun 👋'), findsOneWidget);
 
     await tester.tap(find.text('Routine').last);
@@ -87,8 +87,8 @@ void main() {
   });
 
   testWidgets('admin sees the exams tab with an add button', (tester) async {
-    await _startApp(tester, FakeBackend());
-    await _login(tester, 'admin@psy.edu', 'secret1');
+    await startApp(tester, FakeBackend());
+    await login(tester, 'admin@psy.edu', 'secret1');
     expect(find.text('Hello, Main 👋'), findsOneWidget);
 
     await tester.tap(find.text('Exams').last);
@@ -100,8 +100,8 @@ void main() {
   testWidgets(
     'wrong password shows the server message, then any role logs in',
     (tester) async {
-      await _startApp(tester, FakeBackend());
-      await _login(tester, 'admin@psy.edu', 'wrongpass');
+      await startApp(tester, FakeBackend());
+      await login(tester, 'admin@psy.edu', 'wrongpass');
       expect(find.text('Wrong email or password.'), findsOneWidget);
 
       await tester.enterText(find.byType(TextFormField).at(0), 'sadia@psy.edu');
@@ -115,7 +115,8 @@ void main() {
   testWidgets(
     'register without a department → search every department → open one',
     (tester) async {
-      await _startApp(tester, FakeBackend());
+      final server = FakeBackend();
+      await startApp(tester, server);
       await tester.tap(find.byKey(const Key('open-register')));
       await tester.pumpAndSettle();
       final fields = find.byType(TextFormField);
@@ -126,9 +127,16 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
       await tester.pumpAndSettle();
 
+      // New accounts wait for the main admin first.
+      expect(find.text('Waiting for approval'), findsOneWidget);
+      expect(server.isApproved('nabila@gmail.com'), isFalse);
+      server.approve('nabila@gmail.com');
+      await tester.drag(find.byType(ListView).first, const Offset(0, 300));
+      await tester.pumpAndSettle();
+
       // No department → the university-wide search is the home page.
       expect(find.text('Search all departments'), findsOneWidget);
-      expect(find.text('Hello, Nabila 👋'), findsOneWidget);
+      expect(find.text('Hello, Nabila'), findsOneWidget);
       expect(find.text('All departments (1)'), findsOneWidget);
 
       // Course code → the course with its exams, from any department.
@@ -153,7 +161,7 @@ void main() {
       await tester.tap(find.widgetWithText(Tab, 'Teachers'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Rahima'), findsWidgets);
-      // Read-only: only the main admin gets the manage button.
+      // Read-only for everyone.
       expect(find.byKey(const Key('manage-department')), findsNothing);
     },
   );
@@ -161,102 +169,11 @@ void main() {
   testWidgets('a student with a department opens search from the app bar', (
     tester,
   ) async {
-    await _startApp(tester, FakeBackend());
-    await _login(tester, 'sadia@psy.edu', 'study12');
+    await startApp(tester, FakeBackend());
+    await login(tester, 'sadia@psy.edu', 'study12');
     await tester.tap(find.byKey(const Key('open-explore')));
     await tester.pumpAndSettle();
     expect(find.text('Search all departments'), findsOneWidget);
     expect(find.text('All departments (1)'), findsOneWidget);
-  });
-
-  testWidgets('main admin adds, edits and deletes a department from search', (
-    tester,
-  ) async {
-    final server = FakeBackend();
-    await _startApp(tester, server);
-    await _login(tester, 'owner@uni.edu', 'owner12');
-    await tester.tap(find.byKey(const Key('open-explore')));
-    await tester.pumpAndSettle();
-    expect(find.text('All departments (1)'), findsOneWidget);
-
-    // Create.
-    await tester.tap(find.byKey(const Key('add-department')));
-    await tester.pumpAndSettle();
-    final dialog = find.byType(AlertDialog);
-    await tester.enterText(
-      find.descendant(of: dialog, matching: find.byType(TextFormField)).at(0),
-      'Department of Computer Science',
-    );
-    await tester.enterText(
-      find.descendant(of: dialog, matching: find.byType(TextFormField)).at(1),
-      'CSE',
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
-    expect(find.text('All departments (2)'), findsOneWidget);
-    expect(find.text('Department of Computer Science'), findsOneWidget);
-
-    // Edit.
-    await tester.tap(find.byKey(const Key('department-menu-CSE')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit name / code / faculty'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(of: dialog, matching: find.byType(TextFormField)).at(0),
-      'Department of CSE',
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
-    expect(find.text('Department of CSE'), findsOneWidget);
-    expect(server.departments.last['name'], 'Department of CSE');
-
-    // Delete.
-    await tester.tap(find.byKey(const Key('department-menu-CSE')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-    await tester.pumpAndSettle();
-    expect(find.text('All departments (1)'), findsOneWidget);
-    expect(server.departments, hasLength(1));
-  });
-
-  testWidgets('main admin makes a registered account a department admin', (
-    tester,
-  ) async {
-    final server = FakeBackend();
-    await _startApp(tester, server);
-    await _login(tester, 'owner@uni.edu', 'owner12');
-    await tester.tap(find.byKey(const Key('open-explore')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('department-menu-PSY')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Department admins'));
-    await tester.pumpAndSettle();
-    expect(find.text('PSY admins'), findsOneWidget);
-    expect(find.text('Main Admin'), findsOneWidget); // admin@psy.edu
-
-    // Registered account → admin with just the email.
-    await tester.tap(find.byKey(const Key('add-department-admin')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextFormField),
-      ),
-      'sadia@psy.edu',
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Make admin'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sadia Islam'), findsOneWidget);
-    expect(server.accountRole('sadia@psy.edu'), 'admin');
-
-    // Remove again → back to student.
-    await tester.tap(find.byTooltip('Remove as admin').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sadia Islam'), findsNothing);
-    expect(server.accountRole('sadia@psy.edu'), 'student');
   });
 }

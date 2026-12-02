@@ -57,7 +57,6 @@ class _StudentHomeState extends State<_StudentHome> {
         title: Text(_titles[_tab]),
         actions: [
           const ExploreButton(),
-          const SyncButton(),
           IconButton(
             tooltip: 'Log out',
             icon: const Icon(Icons.logout_rounded),
@@ -65,14 +64,16 @@ class _StudentHomeState extends State<_StudentHome> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          TodayView(greeting: 'Hello, $firstName 👋'),
-          const WeeklyRoutineView(),
-          const GlobalSearchView(showReminders: true),
-          const ReminderSettingsView(),
-        ],
+      body: SyncRefresh(
+        child: IndexedStack(
+          index: _tab,
+          children: [
+            TodayView(greeting: 'Hello, $firstName 👋'),
+            const WeeklyRoutineView(),
+            const GlobalSearchView(showReminders: true),
+            const ReminderSettingsView(),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,

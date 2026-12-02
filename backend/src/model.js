@@ -25,6 +25,7 @@ const toUser = (r, dept) => ({
   role: r.role,
   isActive: !!r.is_active,
   isSuper: !!r.is_super,
+  isApproved: r.is_approved == null ? true : !!r.is_approved,
   teacherId: r.teacher_id ?? null,
   departmentId: r.department_id,
   ...(dept ? { department: toDepartment(dept) } : {}),

@@ -1,11 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
 
 /// EduTrack logo: a graduation cap resting on an open book,
-/// inside a rounded gradient badge. Drawn in code, so it stays
+/// inside a flat bottle-green badge. Drawn in code, so it stays
 /// sharp at any size and needs no image asset.
 class AppLogo extends StatelessWidget {
   const AppLogo({super.key, this.size = 96});
@@ -18,15 +16,8 @@ class AppLogo extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: AppColors.brandGradient,
-        borderRadius: BorderRadius.circular(size * 0.28),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.35),
-            blurRadius: size * 0.25,
-            offset: Offset(0, size * 0.10),
-          ),
-        ],
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: CustomPaint(painter: _LogoPainter()),
     );
@@ -103,23 +94,6 @@ class _LogoPainter extends CustomPainter {
       s * 0.035,
       Paint()..color = AppColors.accent,
     );
-
-    // Small sparkle (top-left) for a friendly touch
-    _sparkle(canvas, Offset(s * 0.22, s * 0.17), s * 0.045, white);
-  }
-
-  void _sparkle(Canvas canvas, Offset c, double r, Paint p) {
-    final path = Path();
-    for (var i = 0; i < 8; i++) {
-      final angle = i * math.pi / 4;
-      final rad = i.isEven ? r : r * 0.35;
-      final pt = Offset(
-        c.dx + rad * math.cos(angle),
-        c.dy + rad * math.sin(angle),
-      );
-      i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
-    }
-    canvas.drawPath(path..close(), p);
   }
 
   @override

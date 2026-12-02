@@ -4,38 +4,30 @@ import 'package:provider/provider.dart';
 import '../../core/widgets/feedback.dart';
 import '../../providers/data_sync.dart';
 
-/// App-bar button: fetch the latest routine, syllabus and exams.
-class SyncButton extends StatelessWidget {
-  const SyncButton({super.key});
+/// Pull down anywhere on a tab to fetch the latest routine, syllabus and
+/// exams (replaces the old refresh button). Data also reloads by itself
+/// after login and when the app comes back to the front.
+class SyncRefresh extends StatelessWidget {
+  const SyncRefresh({super.key, required this.child});
+
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final sync = context.watch<DataSync>();
-    if (sync.isBusy) {
-      return const Padding(
-        padding: EdgeInsets.all(14),
-        child: SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(strokeWidth: 2.2),
-        ),
-      );
-    }
-    return IconButton(
-      tooltip: 'Refresh',
-      icon: Icon(
-        sync.error == null ? Icons.sync_rounded : Icons.cloud_off_rounded,
-      ),
-      onPressed: () async {
+    return RefreshIndicator(
+      // Any vertical list inside the tabs starts it, however deep.
+      notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+      onRefresh: () async {
+        final sync = context.read<DataSync>();
         await sync.reloadAll();
-        if (!context.mounted) return;
-        final error = sync.error;
+        if (!context.mounted || sync.error == null) return;
         showAppSnack(
           context,
-          error == null ? 'Up to date' : 'Offline — showing saved data. $error',
-          error: error != null,
+          'Offline — showing saved data. ${sync.error}',
+          error: true,
         );
       },
+      child: child,
     );
   }
 }

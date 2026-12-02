@@ -16,10 +16,16 @@ import 'course_form_screen.dart';
 class AdminCoursesTab extends StatelessWidget {
   const AdminCoursesTab({super.key});
 
-  static Future<void> openForm(BuildContext context, {Course? existing}) =>
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => CourseFormScreen(existing: existing)),
-      );
+  static Future<void> openForm(
+    BuildContext context, {
+    Course? existing,
+    int? semester,
+  }) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) =>
+          CourseFormScreen(existing: existing, initialSemester: semester),
+    ),
+  );
 
   Future<void> _delete(BuildContext context, Course c) async {
     final classes = context.read<ScheduleProvider>().forCourse(c.code).length;
@@ -42,38 +48,68 @@ class AdminCoursesTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final syllabus = context.watch<SyllabusProvider>();
-    final results = syllabus.results;
+    final searching = syllabus.query.trim().isNotEmpty;
+    final semester = syllabus.semester;
+    final all = syllabus.courses.items;
+    // Searching looks in every semester; otherwise one semester at a time.
+    final results = searching
+        ? syllabus.results
+        : syllabus.results.where((o) => o.course.semester == semester).toList();
 
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: SearchField(
-            hint: 'Search course code or title',
+            hint: 'Search course code or title (all semesters)',
             initialValue: syllabus.query,
             onChanged: syllabus.setQuery,
           ),
         ),
+        if (!searching)
+          SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                for (var n = 1; n <= 8; n++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(
+                        '${semesterLabel(n).split(' ').first} · '
+                        '${all.where((c) => c.semester == n).length}',
+                      ),
+                      tooltip: semesterLabel(n),
+                      selected: n == semester,
+                      onSelected: (_) => syllabus.setSemester(n),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         Expanded(
           child: results.isEmpty
               ? EmptyState(
                   icon: Icons.menu_book_rounded,
-                  title: syllabus.courses.items.isEmpty
-                      ? 'No courses yet'
-                      : 'No course found',
-                  message: syllabus.courses.items.isEmpty
-                      ? 'Add the first course of your syllabus.'
-                      : null,
-                  action: syllabus.courses.items.isEmpty
-                      ? FilledButton.icon(
+                  title: searching
+                      ? 'No course found'
+                      : 'No courses in the ${semesterLabel(semester)}',
+                  message: searching
+                      ? null
+                      : 'Add the courses of this semester one by one.',
+                  action: searching
+                      ? null
+                      : FilledButton.icon(
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(180, 48),
                           ),
-                          onPressed: () => openForm(context),
+                          onPressed: () =>
+                              openForm(context, semester: semester),
                           icon: const Icon(Icons.add),
-                          label: const Text('Add course'),
-                        )
-                      : null,
+                          label: Text('Add ${semesterLabel(semester)} course'),
+                        ),
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),

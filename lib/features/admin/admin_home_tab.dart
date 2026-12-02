@@ -254,8 +254,8 @@ class _GettingStarted extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 12, 8),
       decoration: BoxDecoration(
-        gradient: AppColors.brandGradient,
-        borderRadius: BorderRadius.circular(22),
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -75,7 +75,6 @@ class _TeacherHomeState extends State<_TeacherHome> {
         title: Text(_titles[_tab]),
         actions: [
           const ExploreButton(),
-          const SyncButton(),
           IconButton(
             tooltip: 'Log out',
             icon: const Icon(Icons.logout_rounded),
@@ -83,29 +82,31 @@ class _TeacherHomeState extends State<_TeacherHome> {
           ),
         ],
       ),
-      body: teacher == null && waiting
-          ? const Center(child: CircularProgressIndicator())
-          : teacher == null
-          ? const EmptyState(
-              icon: Icons.person_off_outlined,
-              title: 'Teacher profile not found',
-              message: 'Please contact the admin.',
-            )
-          : IndexedStack(
-              index: _tab,
-              children: [
-                TodayView(
-                  teacherId: teacher.id,
-                  greeting: 'Hello, ${teacher.name} 👋',
-                ),
-                WeeklyRoutineView(
-                  teacherId: teacher.id,
-                  emptyMessage: 'You have no class on this day.',
-                ),
-                const GlobalSearchView(),
-                ReminderSettingsView(teacherId: teacher.id),
-              ],
-            ),
+      body: SyncRefresh(
+        child: teacher == null && waiting
+            ? const Center(child: CircularProgressIndicator())
+            : teacher == null
+            ? const EmptyState(
+                icon: Icons.person_off_outlined,
+                title: 'Teacher profile not found',
+                message: 'Please contact the admin.',
+              )
+            : IndexedStack(
+                index: _tab,
+                children: [
+                  TodayView(
+                    teacherId: teacher.id,
+                    greeting: 'Hello, ${teacher.name} 👋',
+                  ),
+                  WeeklyRoutineView(
+                    teacherId: teacher.id,
+                    emptyMessage: 'You have no class on this day.',
+                  ),
+                  const GlobalSearchView(),
+                  ReminderSettingsView(teacherId: teacher.id),
+                ],
+              ),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),

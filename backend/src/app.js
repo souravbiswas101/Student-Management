@@ -19,6 +19,10 @@ const TOO_BIG = 'The file is too big (max about 3 MB). Split it or remove extra 
  *   teacher → read only
  *   student → read only
  */
+const PENDING = 'Your account is waiting for approval by the main admin.';
+const SUPER_ONLY = 'The main admin manages departments and accounts only.';
+const SUPER_PATHS = ['/departments', '/accounts', '/import/convert'];
+
 function createApp(db, config) {
   const app = express();
   app.use(cors());
@@ -56,15 +60,24 @@ function createApp(db, config) {
   const api = express.Router();
   const acc = accounts(db, config.firebase);
   api.use(authenticate(db, config.firebase));
-  // A main admin without a home department must open one first
-  // (X-Department-Id) for anything except the department list itself.
   api.use((req, _res, next) => {
-    const anyDept = req.path.startsWith('/departments') || req.path.startsWith('/explore');
-    if (req.user.department_id == null && !anyDept) {
-      return next(bad('Open a department first.'));
+    const user = req.user;
+    // Self-registered accounts wait for the main admin first.
+    if (!user.is_approved) return next(new HttpError(403, PENDING));
+    // The main admin only creates departments and manages accounts; it never
+    // works inside a department (courses, routine, teachers, ...).
+    if (user.is_super) {
+      const allowed = SUPER_PATHS.some((p) => req.path === p || req.path.startsWith(`${p}/`));
+      if (!allowed) return next(new HttpError(403, SUPER_ONLY));
+      return next();
+    }
+    // Without a department (a student who skipped it): search only.
+    if (user.department_id == null && !req.path.startsWith('/explore')) {
+      return next(bad('Your account has no department yet. Ask the main admin to set one.'));
     }
     next();
   });
+  api.use('/accounts', require('./routes/accounts')(db, acc));
   api.use('/users', require('./routes/users')(db, acc));
   api.use('/teachers', require('./routes/teachers')(db, acc));
   api.use('/courses', require('./routes/courses')(db));
@@ -82,6 +95,7 @@ function createApp(db, config) {
    */
   api.post('/import/convert', requireRole('admin'), (req, res) => {
     const { kind, fileName } = req.body;
+    if (req.user.is_super && kind !== 'departments') throw new HttpError(403, SUPER_ONLY);
     if (typeof req.body.data !== 'string' || !req.body.data) throw bad('No file was sent.');
     const buf = Buffer.from(req.body.data, 'base64');
     const teachers = db

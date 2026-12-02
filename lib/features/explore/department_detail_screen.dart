@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/errors/app_exception.dart';
-import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/search_field.dart';
@@ -11,8 +10,6 @@ import '../../data/models/department.dart';
 import '../../data/models/exam.dart';
 import '../../data/models/explore.dart';
 import '../../data/services/edutrack_api.dart';
-import '../../providers/auth_provider.dart';
-import '../admin/departments/departments_screen.dart';
 import '../shared/class_tile.dart';
 import '../shared/course_offering_card.dart';
 import '../shared/teacher_routine_card.dart';
@@ -55,27 +52,8 @@ class _DepartmentDetailScreenState extends State<DepartmentDetailScreen> {
     }
   }
 
-  Future<void> _manage() async {
-    final auth = context.read<AuthProvider>();
-    await auth.enterDepartment(_data?.department ?? widget.department);
-    if (!mounted) return;
-    await Navigator.of(context).pushNamed(AppRoutes.adminHome);
-    if (mounted) _load();
-  }
-
-  Future<void> _edit(Department d) async {
-    if (await showDepartmentEditor(context, existing: d)) _load();
-  }
-
-  Future<void> _delete(Department d) async {
-    if (await deleteDepartmentWithConfirm(context, d) && mounted) {
-      Navigator.of(context).pop();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final isSuper = context.watch<AuthProvider>().isSuper;
     final d = _data;
     final dept = d?.department ?? widget.department;
     return DefaultTabController(
@@ -83,56 +61,6 @@ class _DepartmentDetailScreenState extends State<DepartmentDetailScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(dept.shortName, overflow: TextOverflow.ellipsis),
-          actions: [
-            if (isSuper)
-              PopupMenuButton<String>(
-                key: const Key('manage-department'),
-                tooltip: 'Manage',
-                icon: const Icon(Icons.edit_note_rounded),
-                onSelected: (v) => switch (v) {
-                  'manage' => _manage(),
-                  'edit' => _edit(dept),
-                  'admin' => showDepartmentAdmins(context, dept),
-                  _ => _delete(dept),
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'manage',
-                    child: ListTile(
-                      leading: Icon(Icons.admin_panel_settings_outlined),
-                      title: Text('Open admin panel'),
-                      subtitle: Text('Teachers, syllabus, routine, exams'),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: ListTile(
-                      leading: Icon(Icons.edit_outlined),
-                      title: Text('Edit name / code / faculty'),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'admin',
-                    child: ListTile(
-                      leading: Icon(Icons.person_add_alt_1_rounded),
-                      title: Text('Department admins'),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: ListTile(
-                      leading: Icon(Icons.delete_outline, color: Colors.red),
-                      title: Text('Delete department'),
-                    ),
-                  ),
-                ],
-              ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: _load,
-            ),
-          ],
           bottom: const TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,

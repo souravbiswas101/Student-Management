@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/routes/app_routes.dart';
 import '../../core/widgets/feedback.dart';
 import '../../data/models/user_role.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/course_provider.dart';
+import '../../providers/syllabus_provider.dart';
 import '../../providers/teacher_provider.dart';
 import '../auth/auth_guard.dart';
 import '../shared/sync_button.dart';
@@ -58,7 +58,10 @@ class _AdminShellState extends State<AdminShell> {
       label: const Text('Add class'),
     ),
     2 => FloatingActionButton.extended(
-      onPressed: () => AdminCoursesTab.openForm(context),
+      onPressed: () => AdminCoursesTab.openForm(
+        context,
+        semester: context.read<SyllabusProvider>().semester,
+      ),
       icon: const Icon(Icons.add),
       label: const Text('Add course'),
     ),
@@ -81,22 +84,6 @@ class _AdminShellState extends State<AdminShell> {
       role: UserRole.admin,
       builder: (context, user) => Scaffold(
         appBar: AppBar(
-          // Main admin: back to the list of all departments.
-          leading: user.isSuper
-              ? IconButton(
-                  tooltip: 'All departments',
-                  icon: const Icon(Icons.apartment_rounded),
-                  onPressed: () async {
-                    final nav = Navigator.of(context);
-                    await context.read<AuthProvider>().leaveDepartment();
-                    if (nav.canPop()) {
-                      nav.pop();
-                    } else {
-                      nav.pushReplacementNamed(AppRoutes.departments);
-                    }
-                  },
-                )
-              : null,
           title: Text(
             [
               ?context.watch<AuthProvider>().activeDepartment?.code,
@@ -124,7 +111,6 @@ class _AdminShellState extends State<AdminShell> {
                   ][_tab],
                 ),
               ),
-            const SyncButton(),
             IconButton(
               tooltip: 'Log out',
               icon: const Icon(Icons.logout_rounded),
@@ -132,15 +118,20 @@ class _AdminShellState extends State<AdminShell> {
             ),
           ],
         ),
-        body: IndexedStack(
-          index: _tab,
-          children: [
-            AdminHomeTab(user: user, goToTab: (i) => setState(() => _tab = i)),
-            const AdminRoutineTab(),
-            const AdminCoursesTab(),
-            const AdminExamsTab(),
-            const AdminTeachersTab(),
-          ],
+        body: SyncRefresh(
+          child: IndexedStack(
+            index: _tab,
+            children: [
+              AdminHomeTab(
+                user: user,
+                goToTab: (i) => setState(() => _tab = i),
+              ),
+              const AdminRoutineTab(),
+              const AdminCoursesTab(),
+              const AdminExamsTab(),
+              const AdminTeachersTab(),
+            ],
+          ),
         ),
         floatingActionButton: _fab(),
         bottomNavigationBar: NavigationBar(

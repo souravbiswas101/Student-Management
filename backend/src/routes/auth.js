@@ -67,7 +67,6 @@ module.exports = function authRoutes(db, config) {
   r.post('/setup', async (req, res) => {
     validateAccount(req.body);
     if (anyAdmin()) throw conflict('EduTrack is already set up. Please log in.');
-    const dept = findDepartment(req.body);
     const email = str(req.body.email);
     if (byEmail.get(email)) throw conflict('This email is already registered.');
     // The Firebase call above takes a while, so a second setup request can
@@ -75,7 +74,9 @@ module.exports = function authRoutes(db, config) {
     // that saves the account (createAccount then removes the new login).
     const id = await acc.createAccount(
       {
-        departmentId: dept.id,
+        // The main admin belongs to no department: it creates departments
+        // and manages accounts, and never works inside a department.
+        departmentId: null,
         name: str(req.body.name),
         email,
         password: String(req.body.password),
@@ -103,6 +104,8 @@ module.exports = function authRoutes(db, config) {
       email,
       password: String(req.body.password),
       role: 'student',
+      // The main admin checks new accounts first (Accounts → Waiting).
+      isApproved: false,
     });
     res.status(201).json(userOut(byId.get(id)));
   });
@@ -162,17 +165,19 @@ module.exports = function authRoutes(db, config) {
     if (byEmail.get(claims.email)) {
       throw conflict('This email is already registered. Log in with your email and password.');
     }
-    // A student may sign up without a department; the main admin needs one.
-    const dept = role === 'student' && !hasDepartment(req.body) ? null : findDepartment(req.body);
+    // A student may sign up without a department; the main admin has none.
+    const dept = role === 'student' && hasDepartment(req.body) ? findDepartment(req.body) : null;
     const id = newId('usr');
     const name = str(req.body.name) || str(claims.name) || claims.email.split('@')[0];
     tx(db, () => {
       // Checked again inside the transaction: two first-time setups at once.
       if (role === 'admin' && anyAdmin()) throw new HttpError(401, NO_ACCOUNT);
       db.prepare(
-        `INSERT INTO users (id, department_id, name, email, password_hash, role, is_active, is_super, firebase_uid)
-         VALUES (?, ?, ?, ?, '', ?, 1, ?, ?)`,
-      ).run(id, dept?.id ?? null, name, claims.email, role, role === 'admin' ? 1 : 0, claims.uid);
+        `INSERT INTO users (id, department_id, name, email, password_hash, role, is_active, is_super,
+                            firebase_uid, is_approved, created_at)
+         VALUES (?, ?, ?, ?, '', ?, 1, ?, ?, ?, ?)`,
+      ).run(id, dept?.id ?? null, name, claims.email, role, role === 'admin' ? 1 : 0, claims.uid,
+        role === 'admin' ? 1 : 0, Date.now());
     });
     res.status(201).json(userOut(byId.get(id)));
   });

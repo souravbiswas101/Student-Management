@@ -5,6 +5,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'app_v2/bootstrap.dart';
+import 'app_v2/config.dart';
 import 'core/constants/api_config.dart';
 import 'core/services/api_client.dart';
 import 'core/services/debug_log.dart';
@@ -15,6 +17,10 @@ import 'data/repositories/app_repositories.dart';
 import 'data/services/edutrack_api.dart';
 
 Future<void> main() async {
+  // New Supabase app (lib/app_v2) once SUPABASE_URL and SUPABASE_KEY
+  // are in .env; until then the current EduTrack app below.
+  if (AppConfig.isConfigured) return runSupabaseApp();
+
   final log = DebugLog.instance;
 
   // Catch every error (UI, async, plugins) into the in-app debug log.
