@@ -139,9 +139,24 @@ class LabCoursesScreen extends ConsumerWidget {
 
 /// Lab admin: one course — edit, delete, teacher, syllabus (text + PDF).
 class LabCourseScreen extends ConsumerStatefulWidget {
-  const LabCourseScreen({super.key, required this.courseId});
+  const LabCourseScreen({
+    super.key,
+    required this.courseId,
+    this.departmentId,
+    this.exitTo,
+    this.pdfLocation,
+  });
 
   final String courseId;
+
+  /// The course's department (from search). Default: the lab admin's own.
+  final String? departmentId;
+
+  /// Where to go after deleting the course. Default: the Courses tab.
+  final String? exitTo;
+
+  /// Where "View" opens the PDF. Default: under the Courses tab.
+  final String? pdfLocation;
 
   @override
   ConsumerState<LabCourseScreen> createState() => _LabCourseScreenState();
@@ -186,7 +201,7 @@ class _LabCourseScreenState extends ConsumerState<LabCourseScreen> {
       await ref.read(labActionsProvider).deleteCourse(c.id!);
       if (!mounted) return;
       _snack(context, '${c.code} deleted');
-      context.go(Routes.labCourses);
+      context.go(widget.exitTo ?? Routes.labCourses);
     } on AppException catch (e) {
       if (mounted) _snack(context, e.message);
     }
@@ -211,6 +226,7 @@ class _LabCourseScreenState extends ConsumerState<LabCourseScreen> {
       await ref
           .read(labActionsProvider)
           .uploadSyllabusPdf(
+            departmentId: widget.departmentId,
             courseId: widget.courseId,
             fileName: file.name,
             bytes: bytes,
@@ -223,7 +239,7 @@ class _LabCourseScreenState extends ConsumerState<LabCourseScreen> {
     final course = ref.watch(courseByIdProvider(widget.courseId));
     final syllabus = ref.watch(syllabusProvider(widget.courseId));
     final session = ref.watch(currentSessionProvider).value;
-    final dept = ref.watch(labDeptIdProvider);
+    final dept = widget.departmentId ?? ref.watch(labDeptIdProvider);
     final teachers = dept == null
         ? const <Teacher>[]
         : ref.watch(departmentTeachersProvider(dept)).value ?? const [];
@@ -389,7 +405,9 @@ class _LabCourseScreenState extends ConsumerState<LabCourseScreen> {
                   icon: LucideIcons.fileText,
                   title: s!.pdfPath!.split('/').last,
                   subtitle: 'Tap to view',
-                  onTap: () => context.go(Routes.labCoursePdf(c.id!)),
+                  onTap: () => context.go(
+                    widget.pdfLocation ?? Routes.labCoursePdf(c.id!),
+                  ),
                 ),
               ],
             ),

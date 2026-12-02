@@ -20,15 +20,16 @@ import 'features/lab_admin/lab_more_screens.dart';
 import 'features/lab_admin/lab_routines_screen.dart';
 import 'features/shared/profile_screen.dart';
 import 'features/shared/role_shell.dart';
+import 'features/shared/course/course_edit_screen.dart';
+import 'features/shared/course/course_overview_screen.dart';
 import 'features/shared/notice_detail_screen.dart';
-import 'features/student/department/course_detail_screen.dart';
 import 'features/student/department/department_screen.dart';
 import 'features/student/department/routine_view_screen.dart';
 import 'features/student/department/semester_screen.dart';
 import 'features/student/department/syllabus_pdf_screen.dart';
 import 'features/student/overview/student_overview_screen.dart';
-import 'features/student/search/search_screen.dart';
-import 'features/student/search/teacher_screen.dart';
+import 'features/shared/search/search_screen.dart';
+import 'features/shared/search/teacher_screen.dart';
 import 'features/student/student_shell.dart';
 import 'routes.dart';
 
@@ -105,33 +106,7 @@ List<RouteBase> _departmentPages({
         );
       },
     ),
-    routes: [
-      GoRoute(
-        path: 'course/:courseId',
-        builder: (_, state) => _DeptPage(
-          state: state,
-          own: own,
-          baseOf: baseOf,
-          page: (deptId, base) {
-            final n = int.parse(state.pathParameters['n']!);
-            final id = state.pathParameters['courseId']!;
-            return CourseDetailScreen(
-              courseId: id,
-              departmentId: deptId,
-              semesterNumber: n,
-              pdfLocation: '$base/semester/$n/course/$id/pdf',
-            );
-          },
-        ),
-        routes: [
-          GoRoute(
-            path: 'pdf',
-            builder: (_, state) =>
-                SyllabusPdfScreen(courseId: state.pathParameters['courseId']!),
-          ),
-        ],
-      ),
-    ],
+    routes: [_courseRoute()],
   ),
   GoRoute(
     path: 'routine/:routineId',
@@ -153,30 +128,52 @@ List<RouteBase> _departmentPages({
   _teacherRoute(),
 ];
 
-/// Course page reachable from anywhere; dept/semester come as query
-/// parameters (see Routes.courseIn).
+/// The shared course page (every role), with its PDF and, for managers of
+/// the department, the editor. Opens under whatever page linked to it.
 GoRoute _courseRoute() => GoRoute(
   path: 'course/:courseId',
-  builder: (_, state) {
-    final q = state.uri.queryParameters;
-    return CourseDetailScreen(
-      courseId: state.pathParameters['courseId']!,
-      departmentId: q['dept'],
-      semesterNumber: int.tryParse(q['sem'] ?? ''),
-      pdfLocation: Uri(
-        path: '${state.uri.path}/pdf',
-        queryParameters: q.isEmpty ? null : q,
-      ).toString(),
-    );
-  },
+  builder: (_, state) => CourseOverviewScreen(
+    courseId: state.pathParameters['courseId']!,
+    basePath: state.uri.path,
+  ),
   routes: [
     GoRoute(
       path: 'pdf',
       builder: (_, state) =>
           SyllabusPdfScreen(courseId: state.pathParameters['courseId']!),
     ),
+    GoRoute(
+      path: 'edit',
+      builder: (_, state) {
+        final path = state.uri.path;
+        return CourseEditScreen(
+          courseId: state.pathParameters['courseId']!,
+          coursePath: path.substring(0, path.length - '/edit'.length),
+        );
+      },
+    ),
   ],
 );
+
+/// Pages under a role's search: course, teacher, department (+ its pages).
+List<RouteBase> _searchRoutes(String base) => [
+  _courseRoute(),
+  _teacherRoute(),
+  GoRoute(
+    path: 'department/:deptId',
+    builder: (_, state) {
+      final id = state.pathParameters['deptId']!;
+      return DepartmentScreen(
+        departmentId: id,
+        basePath: Routes.departmentIn(base, id),
+      );
+    },
+    routes: _departmentPages(
+      own: false,
+      baseOf: (id) => Routes.departmentIn(base, id),
+    ),
+  ),
+];
 
 GoRoute _teacherRoute() => GoRoute(
   path: 'teacher/:teacherId',
@@ -240,6 +237,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               'Accounts, roles and lab admins.',
             ),
           ),
+          _tab(
+            Routes.centralSearch,
+            const SearchScreen(basePath: Routes.centralSearch),
+            routes: _searchRoutes(Routes.centralSearch),
+          ),
           _tab(Routes.centralProfile, const ProfileScreen()),
         ],
       ),
@@ -271,17 +273,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _tab(Routes.labRoutines, const LabRoutinesScreen()),
           _tab(
-            Routes.labNotices,
-            _todo(
-              'Notices',
-              LucideIcons.megaphone,
-              'Notices for your department.',
-            ),
+            Routes.labSearch,
+            const SearchScreen(basePath: Routes.labSearch),
+            routes: _searchRoutes(Routes.labSearch),
           ),
           _tab(
             Routes.labMore,
             const LabMoreScreen(),
             routes: [
+              _sub(
+                'notices',
+                _todo(
+                  'Notices',
+                  LucideIcons.megaphone,
+                  'Notices for your department.',
+                ),
+              ),
               _sub('teachers', const LabTeachersScreen()),
               _sub('course-assignment', const LabCourseAssignmentScreen()),
               _sub(
@@ -317,25 +324,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           _tab(
             Routes.studentSearch,
-            const SearchScreen(),
-            routes: [
-              _courseRoute(),
-              _teacherRoute(),
-              GoRoute(
-                path: 'department/:deptId',
-                builder: (_, state) {
-                  final id = state.pathParameters['deptId']!;
-                  return DepartmentScreen(
-                    departmentId: id,
-                    basePath: Routes.studentSearchDepartment(id),
-                  );
-                },
-                routes: _departmentPages(
-                  own: false,
-                  baseOf: Routes.studentSearchDepartment,
-                ),
-              ),
-            ],
+            const SearchScreen(basePath: Routes.studentSearch),
+            routes: _searchRoutes(Routes.studentSearch),
           ),
           StatefulShellBranch(
             routes: [

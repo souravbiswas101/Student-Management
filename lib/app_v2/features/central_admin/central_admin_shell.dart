@@ -15,6 +15,7 @@ class CentralAdminShell extends StatelessWidget {
     BottomNavItem('Dashboard', LucideIcons.layoutDashboard),
     BottomNavItem('Departments', LucideIcons.building2),
     BottomNavItem('Users', LucideIcons.users),
+    BottomNavItem('Search', LucideIcons.search),
     BottomNavItem('Profile', LucideIcons.circleUser),
   ];
 

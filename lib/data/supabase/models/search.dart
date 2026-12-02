@@ -121,6 +121,7 @@ class TeacherOverview {
     this.departmentName,
     this.session,
     this.courses = const [],
+    this.classes = const [],
     this.duties = const [],
   });
 
@@ -132,6 +133,10 @@ class TeacherOverview {
     courses: [
       for (final c in j['courses'] as List? ?? const [])
         CourseHit.fromJson(c as Json),
+    ],
+    classes: [
+      for (final c in j['classes'] as List? ?? const [])
+        ClassSlot.fromJson(c as Json),
     ],
     duties: [
       for (final d in j['duties'] as List? ?? const [])
@@ -146,6 +151,9 @@ class TeacherOverview {
 
   /// This session, by semester.
   final List<CourseHit> courses;
+
+  /// Weekly classes from this session's published class routines.
+  final List<ClassSlot> classes;
 
   /// This session's published exam duties, by date.
   final List<DutySlot> duties;

@@ -109,7 +109,13 @@ void main() {
       tester,
       gateway: FakeAuthGateway(currentUserId: kAdmin.id),
     );
-    expect(_tabs(tester), ['Dashboard', 'Departments', 'Users', 'Profile']);
+    expect(_tabs(tester), [
+      'Dashboard',
+      'Departments',
+      'Users',
+      'Search',
+      'Profile',
+    ]);
     expect(h.location, Routes.centralDashboard);
     await _tapTab(h, 'Users');
     expect(h.location, Routes.centralUsers);
@@ -127,13 +133,14 @@ void main() {
       'Dashboard',
       'Courses',
       'Routines',
-      'Notices',
+      'Search',
       'More',
     ]);
 
     await _tapTab(h, 'More');
     expect(_title(tester), 'More');
     for (final entry in [
+      'Notices',
       'Teachers',
       'Course Assignment',
       'Exam Duty',
@@ -183,7 +190,7 @@ void main() {
     tester,
   ) async {
     await startApp(tester, gateway: FakeAuthGateway(currentUserId: kLab.id));
-    for (final label in ['Dashboard', 'Courses', 'Routines', 'Notices']) {
+    for (final label in ['Dashboard', 'Courses', 'Routines', 'Search']) {
       final button = find.ancestor(
         of: _tab(label),
         matching: find.byType(InkResponse),

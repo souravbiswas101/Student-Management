@@ -18,7 +18,7 @@ class LabAdminShell extends StatelessWidget {
     BottomNavItem('Dashboard', LucideIcons.layoutDashboard),
     BottomNavItem('Courses', LucideIcons.bookOpen),
     BottomNavItem('Routines', LucideIcons.calendarDays),
-    BottomNavItem('Notices', LucideIcons.megaphone),
+    BottomNavItem('Search', LucideIcons.search),
     BottomNavItem('More', LucideIcons.ellipsis),
   ];
 
@@ -32,6 +32,12 @@ class LabMoreScreen extends StatelessWidget {
   const LabMoreScreen({super.key});
 
   static const entries = [
+    (
+      'Notices',
+      'Notices for your department',
+      LucideIcons.megaphone,
+      Routes.labNotices,
+    ),
     (
       'Teachers',
       'Add and edit teachers of the department',

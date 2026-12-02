@@ -503,18 +503,8 @@ void main() {
       expect(h.location, '${Routes.studentSemester(5)}/course/c-os');
       expect(_appBarTitle(tester), 'CSE 3101 | CSE · 5th semester');
       expect(find.text('Operating Systems'), findsOneWidget);
-      expect(
-        find.text('Dr. Tanvir Ahmed\nAssociate Professor'),
-        findsOneWidget,
-      );
-      // Syllabus headings and bullets.
-      expect(find.text('Processes'), findsOneWidget);
-      expect(find.text('Threads and scheduling'), findsOneWidget);
-      expect(find.text('Memory'), findsOneWidget);
-      expect(
-        find.widgetWithText(AppButton, 'View syllabus PDF'),
-        findsOneWidget,
-      );
+      expect(find.text('Dr. Tanvir Ahmed'), findsOneWidget);
+      expect(find.text('Associate Professor'), findsOneWidget);
 
       final list = find.byType(Scrollable).last;
       await tester.scrollUntilVisible(
@@ -527,6 +517,16 @@ void main() {
       final wed = tester.getTopLeft(find.text('Wednesday')).dy;
       expect(sun, lessThan(wed));
       expect(find.text('Mid-term exam · Sun, 13 Dec'), findsOneWidget);
+
+      // Syllabus headings and bullets, and the PDF button.
+      await tester.scrollUntilVisible(
+        find.widgetWithText(AppButton, 'View syllabus PDF'),
+        200,
+        scrollable: list,
+      );
+      expect(find.text('Processes'), findsOneWidget);
+      expect(find.text('Threads and scheduling'), findsOneWidget);
+      expect(find.text('Memory'), findsOneWidget);
 
       // Back: course → semester → department.
       await tester.tap(find.byType(BackButton));

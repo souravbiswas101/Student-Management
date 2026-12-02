@@ -20,6 +20,7 @@ class Routes {
       '/central/departments/$id';
   static const centralUsers = '/central/users';
   static const centralProfile = '/central/profile';
+  static const centralSearch = '/central/search';
 
   // Lab admin (the "More" tab holds the less frequent screens)
   static const labArea = '/lab';
@@ -28,7 +29,8 @@ class Routes {
   static String labCourse(String id) => '$labCourses/$id';
   static String labCoursePdf(String id) => '${labCourse(id)}/pdf';
   static const labRoutines = '/lab/routines';
-  static const labNotices = '/lab/notices';
+  static const labSearch = '/lab/search';
+  static const labNotices = '/lab/more/notices';
   static const labMore = '/lab/more';
   static const labTeachers = '/lab/more/teachers';
   static const labCourseAssignment = '/lab/more/course-assignment';
@@ -53,17 +55,20 @@ class Routes {
   static String studentSearchDepartment(String id) =>
       '$studentSearch/department/$id';
 
-  /// A course page opened under [base] (search, a teacher, ...). Department
-  /// and semester ride along for the app bar subtitle.
-  static String courseIn(
-    String base, {
-    required String courseId,
-    required String departmentId,
-    required int semester,
-  }) => Uri(
-    path: '$base/course/$courseId',
-    queryParameters: {'dept': departmentId, 'sem': '$semester'},
-  ).toString();
+  /// The global search page of each role (every role has one).
+  static String searchOf(ProfileRole role) => switch (role) {
+    ProfileRole.centralAdmin => centralSearch,
+    ProfileRole.labAdmin => labSearch,
+    ProfileRole.student => studentSearch,
+  };
+
+  /// A course page opened under [base] (a search page, a teacher, ...).
+  static String courseIn(String base, String courseId) =>
+      '$base/course/$courseId';
+  static String teacherIn(String base, String teacherId) =>
+      '$base/teacher/$teacherId';
+  static String departmentIn(String base, String departmentId) =>
+      '$base/department/$departmentId';
   static String studentOtherDepartment(String id) =>
       '$studentAllDepartments/$id';
   static const studentProfile = '/student/profile';

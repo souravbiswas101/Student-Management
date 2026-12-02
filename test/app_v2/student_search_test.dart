@@ -129,7 +129,7 @@ void main() {
     final h = await _openSearch(tester);
     await _type(h, 'cse3103');
     expect(find.text('COURSES  1'), findsOneWidget);
-    expect(find.text('5th semester'), findsOneWidget);
+    expect(find.text('CSE · 5th semester'), findsOneWidget);
   });
 
   testWidgets('no results: helpful empty state', (tester) async {
@@ -146,17 +146,13 @@ void main() {
     await _type(h, 'operating');
     await tester.tap(find.byType(HighlightedText).first);
     await h.settle();
-    expect(
-      h.location,
-      Routes.courseIn(
-        Routes.studentSearch,
-        courseId: 'c-os',
-        departmentId: kCse,
-        semester: 5,
-      ),
-    );
+    expect(h.location, Routes.courseIn(Routes.studentSearch, 'c-os'));
     expect(_title(tester), 'CSE 3101 | CSE · 5th semester');
-    expect(find.text('Threads and scheduling'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Threads and scheduling'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
 
     await tester.tap(find.byType(BackButton));
     await h.settle();

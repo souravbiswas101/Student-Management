@@ -15,8 +15,9 @@ const root = join(here, '..', '..');
 const pg = join(root, 'backend/node_modules/@electric-sql/pglite/dist');
 const { PGlite } = await import(join(pg, 'index.js'));
 const { pgcrypto } = await import(join(pg, 'contrib/pgcrypto.js'));
+const { pg_trgm } = await import(join(pg, 'contrib/pg_trgm.js'));
 
-const db = new PGlite({ extensions: { pgcrypto } });
+const db = new PGlite({ extensions: { pgcrypto, pg_trgm } });
 
 // --- Minimal Supabase platform stand-in ------------------------------------
 await db.exec(`
@@ -659,6 +660,80 @@ await test('student can write none of the routine tables', async () => {
     `update courses set credit = 1`,
   ]) {
     assert.equal(await as('student', async (q) => (await q(`${stmt} returning 1`)).length), 0, stmt);
+  }
+});
+
+// --- Global search / course page --------------------------------------------
+const search = async (who, text, limit = 20) => (await as(who, (q) =>
+  q(`select search_catalog($1, $2) r`, [text, limit])))[0].r;
+
+await test('search: code with space, without, or with a hyphen', async () => {
+  for (const text of ['CSE 3101', 'cse3101', 'cse-3101', ' Cse - 3101 ']) {
+    const r = await search('student', text);
+    assert.equal(r.courses[0].code, 'CSE 3101', text);
+    assert.equal(r.courses[0].department_code, 'CSE');
+    assert.equal(r.courses[0].semester_number, 5);
+  }
+  const title = await search('student', 'operating sys');
+  assert.deepEqual(title.courses.map((c) => c.code), ['CSE 3101', 'CSE 3102']);
+});
+
+await test('search: exact code > code prefix > title prefix > anywhere', async () => {
+  const codes = await as('lab', async (q) => {
+    const [sem] = await q(`select id from semesters where department_id = $1 and number = 7`, [DEPT.CSE]);
+    for (const [code, title] of [['CSE 31', 'Exact'], ['ZZZ 1', 'cse 31 at the start'],
+                                 ['ZZZ 2', 'about cse 31']]) {
+      await q(`insert into courses (semester_id, code, title, credit) values ($1, $2, $3, 3)`,
+        [sem.id, code, title]);
+    }
+    return (await q(`select search_catalog('cse 31', 20) r`))[0].r.courses.map((c) => c.code);
+  });
+  assert.equal(codes[0], 'CSE 31');
+  assert.deepEqual(codes.slice(1, 7), ['CSE 3101', 'CSE 3102', 'CSE 3103', 'CSE 3104', 'CSE 3105', 'CSE 3107']);
+  assert.deepEqual(codes.slice(-2), ['ZZZ 1', 'ZZZ 2']);
+});
+
+await test('search: results capped at 20, no profile data', async () => {
+  const r = await search('student', 'cse', 1000);
+  assert.equal(r.courses.length, 20);
+  const text = JSON.stringify(r);
+  assert.ok(!text.includes('student.cse@example.edu'));
+  assert.ok(!text.includes('+8801'));
+});
+
+await test('course page: drafts only for the department\'s managers', async () => {
+  const id = (await db.query(`select c.id from courses c join semesters s on s.id = c.semester_id
+    where s.department_id = $1 and c.code = 'CSE 3101'`, [DEPT.CSE])).rows[0].id;
+  const [{ o: stu }] = await as('student', (q) => q(`select course_overview($1) o`, [id]));
+  assert.equal(stu.course.code, 'CSE 3101');
+  assert.equal(stu.department.code, 'CSE');
+  assert.equal(stu.semester_number, 5);
+  assert.equal(stu.can_manage, false);
+  assert.deepEqual(stu.teachers.map((t) => t.name), ['Dr. Tanvir Ahmed']);
+  assert.deepEqual(stu.classes.map((c) => [c.day_of_week, c.start_time, c.draft]),
+    [[3, '09:00:00', false], [7, '09:00:00', false]]);
+  assert.deepEqual(stu.exams, []); // the mid-term routine is a draft
+  assert.match(stu.syllabus.content, /Process management/);
+
+  const [{ o: lab }] = await as('lab', (q) => q(`select course_overview($1) o`, [id]));
+  assert.equal(lab.can_manage, true);
+  assert.deepEqual(lab.exams.map((e) => [e.exam_date, e.exam_type, e.draft]),
+    [['2026-12-13', 'mid_term', true]]);
+  assert.equal(JSON.stringify(stu).includes('@example.edu'), false);
+});
+
+await test('teacher page: weekly classes from published routines', async () => {
+  const tanvir = (await db.query(`select id from teachers where email = 'cse.tanvir@example.edu'`)).rows[0].id;
+  const [{ o }] = await as('student', (q) => q(`select teacher_overview($1) o`, [tanvir]));
+  assert.deepEqual(o.classes.map((c) => [c.day_of_week, c.course_code, c.room]),
+    [[3, 'CSE 3101', 'Room 301'], [7, 'CSE 3101', 'Room 301']]);
+});
+
+await test('anon can call none of the read RPCs', async () => {
+  for (const call of [`search_catalog('cse')`, `course_overview(gen_random_uuid())`,
+                      `teacher_overview(gen_random_uuid())`, `student_overview()`,
+                      `department_overview()`, `university_stats()`]) {
+    await fails('anon', `select ${call}`, [], /permission denied/);
   }
 });
 

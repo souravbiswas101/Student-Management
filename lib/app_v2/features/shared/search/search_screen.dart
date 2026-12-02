@@ -14,8 +14,13 @@ import '../../central_admin/departments/department_tile.dart';
 import '../../shared/highlighted_text.dart';
 import 'search_providers.dart';
 
+/// One search for every role. [basePath] is the role's search page
+/// (Routes.searchOf); results open underneath it, so the guard keeps
+/// everyone in their own area.
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.basePath = Routes.studentSearch});
+
+  final String basePath;
 
   static const debounce = Duration(milliseconds: 300);
 
@@ -124,6 +129,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     _ => _Results(
                       query: _last!.$1,
                       results: _last!.$2,
+                      basePath: widget.basePath,
                       onOpen: _open,
                     ),
                   },
@@ -182,11 +188,13 @@ class _Results extends StatelessWidget {
   const _Results({
     required this.query,
     required this.results,
+    required this.basePath,
     required this.onOpen,
   });
 
   final String query;
   final SearchResults results;
+  final String basePath;
   final ValueChanged<String> onOpen;
 
   @override
@@ -220,15 +228,11 @@ class _Results extends StatelessWidget {
                     '${c.code} · ${c.title}',
                     query: query,
                   ),
-                  subtitle: '${ordinal(c.semesterNumber)} semester',
-                  onTap: () => onOpen(
-                    Routes.courseIn(
-                      Routes.studentSearch,
-                      courseId: c.id,
-                      departmentId: c.departmentId,
-                      semester: c.semesterNumber,
-                    ),
-                  ),
+                  subtitle: [
+                    ?c.departmentCode,
+                    '${ordinal(c.semesterNumber)} semester',
+                  ].join(' · '),
+                  onTap: () => onOpen(Routes.courseIn(basePath, c.id)),
                 ),
             ],
           ),
@@ -242,7 +246,7 @@ class _Results extends StatelessWidget {
                   leading: MonogramAvatar(t.name),
                   title: HighlightedText(t.name, query: query),
                   subtitle: [t.designation, ?t.departmentCode].join(' · '),
-                  onTap: () => onOpen(Routes.studentSearchTeacher(t.id)),
+                  onTap: () => onOpen(Routes.teacherIn(basePath, t.id)),
                 ),
             ],
           ),
@@ -259,7 +263,7 @@ class _Results extends StatelessWidget {
                   leading: DepartmentCodeBox(d.code),
                   title: HighlightedText(d.name, query: query),
                   subtitle: d.code,
-                  onTap: () => onOpen(Routes.studentSearchDepartment(d.id!)),
+                  onTap: () => onOpen(Routes.departmentIn(basePath, d.id!)),
                 ),
             ],
           ),

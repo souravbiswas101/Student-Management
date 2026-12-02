@@ -79,6 +79,18 @@ class StudentRepository {
         return SearchResults.fromJson(Map<String, dynamic>.from(data as Map));
       });
 
+  /// Everything about one course this session. Null when not found.
+  Future<CourseOverview?> courseOverview(String id) =>
+      SupabaseTable.guard(() async {
+        final data = await client.rpc<dynamic>(
+          'course_overview',
+          params: {'p_course': id},
+        );
+        return data == null
+            ? null
+            : CourseOverview.fromJson(Map<String, dynamic>.from(data as Map));
+      });
+
   /// Null when the teacher does not exist.
   Future<TeacherOverview?> teacher(String id) => SupabaseTable.guard(() async {
     final data = await client.rpc<dynamic>(

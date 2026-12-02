@@ -73,6 +73,10 @@ class FakeSupabase {
   /// Every request fails like a phone without internet.
   bool offline = false;
 
+  /// Departments the signed-in user may manage (course_overview's
+  /// can_manage, and whether drafts are included).
+  final managedDepartments = <String>{};
+
   /// Published exam duties per teacher id (rows as teacher_overview returns).
   final duties = <String, List<Map<String, dynamic>>>{};
 
@@ -179,6 +183,14 @@ class FakeSupabase {
       case ('POST', 'rpc/search_catalog'):
         final body = jsonDecode(r.body) as Map<String, dynamic>;
         return _json(_search(body['p_query'] as String));
+
+      case ('POST', 'rpc/course_overview'):
+        final body = jsonDecode(r.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode(_course(body['p_course'] as String)),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
 
       case ('POST', 'rpc/teacher_overview'):
         final body = jsonDecode(r.body) as Map<String, dynamic>;
@@ -377,8 +389,10 @@ extension on FakeSupabase {
       return {'teachers': [], 'courses': [], 'departments': []};
     }
     bool has(Object? v) => '$v'.toLowerCase().contains(q);
-    bool compact(Object? v) =>
-        '$v'.replaceAll(' ', '').toLowerCase().contains(q.replaceAll(' ', ''));
+    bool compact(Object? v) => '$v'
+        .replaceAll(RegExp(r'[\s-]+'), '')
+        .toLowerCase()
+        .contains(q.replaceAll(RegExp(r'[\s-]+'), ''));
     return {
       'teachers': [
         for (final t in tables['teachers'] ?? [])
@@ -425,7 +439,110 @@ extension on FakeSupabase {
         for (final c in tables['courses'] ?? [])
           if (courseIds.contains(c['id'])) _courseHit(c),
       ],
+      'classes': [
+        for (final e in tables['routine_entries'] ?? [])
+          if (courseIds.contains(e['course_id']) && e['day_of_week'] != null)
+            if (_routine(e['routine_id'] as String)
+                case {'is_published': true, 'session_id': final sid}
+                when sid == session?['id'])
+              {
+                'day_of_week': e['day_of_week'],
+                'start_time': e['start_time'],
+                'end_time': e['end_time'],
+                'room': e['room'],
+                'course_code': _courseRow(e['course_id'] as String)?['code'],
+                'course_title': _courseRow(e['course_id'] as String)?['title'],
+                'course_type': 'theory',
+              },
+      ],
       'duties': duties[id] ?? [],
+    };
+  }
+
+  Map<String, dynamic>? _routine(String id) =>
+      (tables['routines'] ?? []).where((x) => x['id'] == id).firstOrNull;
+
+  Map<String, dynamic>? _courseRow(String id) =>
+      (tables['courses'] ?? []).where((x) => x['id'] == id).firstOrNull;
+
+  /// Same shape and rules as course_overview().
+  Map<String, dynamic>? _course(String id) {
+    final c = _courseRow(id);
+    if (c == null) return null;
+    final sem = _semester(c['semester_id'] as String)!;
+    final deptId = sem['department_id'] as String;
+    final dept = _deptOf(deptId);
+    final session = (tables['academic_sessions'] ?? [])
+        .where((x) => x['is_current'] == true)
+        .firstOrNull;
+    final manage = managedDepartments.contains(deptId);
+    final teacherIds = [
+      for (final a in tables['course_assignments'] ?? [])
+        if (a['course_id'] == id && a['session_id'] == session?['id'])
+          a['teacher_id'],
+    ];
+    final entries = [
+      for (final e in tables['routine_entries'] ?? [])
+        if (e['course_id'] == id)
+          if (_routine(e['routine_id'] as String) case final r?
+              when r['session_id'] == session?['id'] &&
+                  (r['is_published'] == true || manage))
+            (e, r),
+    ];
+    final syl = (tables['syllabus'] ?? [])
+        .where((x) => x['course_id'] == id)
+        .firstOrNull;
+    return {
+      'course': {
+        for (final k in [
+          'id',
+          'semester_id',
+          'code',
+          'title',
+          'credit',
+          'type',
+        ])
+          k: c[k],
+      },
+      'semester_number': sem['number'],
+      'department': {
+        'id': deptId,
+        'name': dept?['name'],
+        'code': dept?['code'],
+      },
+      'session': session?['name'],
+      'can_manage': manage,
+      'teachers': [
+        for (final t in tables['teachers'] ?? [])
+          if (teacherIds.contains(t['id']))
+            {'id': t['id'], 'name': t['name'], 'designation': t['designation']},
+      ],
+      'classes': [
+        for (final (e, r) in entries)
+          if (r['type'] == 'class')
+            {
+              'day_of_week': e['day_of_week'],
+              'start_time': e['start_time'],
+              'end_time': e['end_time'],
+              'room': e['room'],
+              'draft': r['is_published'] != true,
+            },
+      ],
+      'exams': [
+        for (final (e, r) in entries)
+          if (r['type'] != 'class')
+            {
+              'exam_date': e['exam_date'],
+              'start_time': e['start_time'],
+              'end_time': e['end_time'],
+              'room': e['room'],
+              'exam_type': r['type'],
+              'draft': r['is_published'] != true,
+            },
+      ],
+      'syllabus': syl == null
+          ? null
+          : {'content': syl['content'], 'pdf_path': syl['pdf_path']},
     };
   }
 }

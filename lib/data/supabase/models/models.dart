@@ -10,6 +10,7 @@ library;
 import 'enums.dart';
 import 'json.dart';
 
+export 'course_overview.dart';
 export 'department_summary.dart';
 export 'enums.dart';
 export 'search.dart';

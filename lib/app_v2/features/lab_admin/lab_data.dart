@@ -7,6 +7,8 @@ import '../../../data/supabase/repositories/repositories.dart';
 import '../../providers.dart';
 import '../auth/auth_controller.dart';
 import '../student/department/department_data.dart';
+import '../shared/course/course_overview_screen.dart';
+import '../shared/search/search_providers.dart';
 import 'lab_dashboard_screen.dart';
 
 /// The lab admin's own department. Every query below is scoped to it, and
@@ -100,6 +102,9 @@ class LabActions {
       semesterPageProvider,
       coursePageProvider,
       labDashboardProvider,
+      courseOverviewProvider,
+      teacherOverviewProvider,
+      searchResultsProvider,
     ]) {
       _ref.invalidate(p);
     }
@@ -128,12 +133,13 @@ class LabActions {
     ),
   );
   Future<Syllabus> uploadSyllabusPdf({
+    String? departmentId,
     required String courseId,
     required String fileName,
     required Uint8List bytes,
   }) => _do(
     () => _repos.syllabus.attachPdf(
-      departmentId: _ref.read(labDeptIdProvider)!,
+      departmentId: departmentId ?? _ref.read(labDeptIdProvider)!,
       courseId: courseId,
       fileName: fileName,
       bytes: bytes,

@@ -8,6 +8,7 @@ import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../data/supabase/models/models.dart';
 import '../../../core/formatting.dart';
+import '../../../core/routine_logic.dart';
 import '../../../providers.dart';
 import '../../../routes.dart';
 import '../../shared/app_bar_title.dart';
@@ -155,14 +156,39 @@ class _Body extends ConsumerWidget {
                 AppNavTile(
                   title: '${c.code} · ${c.title}',
                   subtitle: '${ordinal(c.semesterNumber)} semester',
-                  onTap: () => context.go(
-                    Routes.courseIn(
-                      basePath,
-                      courseId: c.id,
-                      departmentId: c.departmentId,
-                      semester: c.semesterNumber,
-                    ),
-                  ),
+                  onTap: () => context.go(Routes.courseIn(basePath, c.id)),
+                ),
+            ],
+          ),
+
+        SectionHeader(
+          title: 'Weekly classes',
+          count: o.classes.isEmpty ? null : o.classes.length,
+        ),
+        if (o.classes.isEmpty)
+          const AppCard(
+            child: Text(
+              'No classes in published routines.',
+              style: AppType.bodySmall,
+            ),
+          )
+        else
+          AppTileGroup(
+            children: [
+              for (final c
+                  in [...o.classes]..sort((a, b) {
+                    final d = weekPosition(a.dayOfWeek)
+                        .compareTo(weekPosition(b.dayOfWeek));
+                    return d != 0 ? d : a.start.compareTo(b.start);
+                  }))
+                AppListTile(
+                  dense: true,
+                  title: '${weekdayName(c.dayOfWeek)} · ${c.courseCode}',
+                  subtitle: [
+                    timeRange(c.start, c.end),
+                    ?c.room,
+                    c.courseTitle,
+                  ].join(' · '),
                 ),
             ],
           ),
