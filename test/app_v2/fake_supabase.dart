@@ -76,6 +76,15 @@ class FakeSupabase {
   /// Published exam duties per teacher id (rows as teacher_overview returns).
   final duties = <String, List<Map<String, dynamic>>>{};
 
+  /// The next write to a table fails like the database would, e.g.
+  /// `rejectNext['routine_entries'] = ('23P01', 'Room 301 is already …')`.
+  final rejectNext = <String, (String, String)>{};
+
+  /// Files "uploaded" to storage: 'bucket/path' → bytes.
+  final files = <String, List<int>>{};
+
+  int _ids = 1;
+
   int callsTo(String path) =>
       requests.where((r) => r.url.path.endsWith(path)).length;
   int _nextId = 1;
@@ -121,7 +130,11 @@ class FakeSupabase {
       httpClient: MockClient((r) async {
         requests.add(r);
         if (offline) throw http.ClientException('Network is unreachable');
-        final res = r.method == 'GET' ? _select(r) : _handle(r);
+        final res = r.url.path.startsWith('/storage/')
+            ? _storage(r)
+            : r.method == 'GET'
+            ? _select(r)
+            : _handle(r);
         return http.Response.bytes(
           res.bodyBytes,
           res.statusCode,
@@ -235,6 +248,7 @@ class FakeSupabase {
         departments.remove(d);
         return _json([d.row]);
     }
+    if (!path.startsWith('rpc/')) return _write(r, path);
     return _json({'code': 'PGRST404', 'message': 'not found: $path'}, 404);
   }
 }
@@ -413,5 +427,110 @@ extension on FakeSupabase {
       ],
       'duties': duties[id] ?? [],
     };
+  }
+}
+
+extension on FakeSupabase {
+  static const _utf8 = {'content-type': 'application/json; charset=utf-8'};
+
+  /// Rows whose columns equal every `col=eq.value` filter.
+  bool _matches(Map<String, dynamic> row, Map<String, String> q) {
+    for (final e in q.entries) {
+      if (const {'select', 'on_conflict', 'columns'}.contains(e.key)) continue;
+      if (!e.value.startsWith('eq.')) continue;
+      if ('${row[e.key]}' != e.value.substring(3)) return false;
+    }
+    return true;
+  }
+
+  /// Generic insert / upsert / update / delete for tables in [tables].
+  http.Response _write(http.Request r, String table) {
+    final reject = rejectNext.remove(table);
+    if (reject != null) {
+      final status = switch (reject.$1) {
+        '42501' => 403,
+        '23505' => 409,
+        _ => 400,
+      };
+      return http.Response(
+        jsonEncode({'code': reject.$1, 'message': reject.$2}),
+        status,
+        headers: _utf8,
+      );
+    }
+    final rows = tables.putIfAbsent(table, () => []);
+    final q = r.url.queryParameters;
+    final single = (r.headers['Accept'] ?? '').contains('vnd.pgrst.object');
+    http.Response out(List<Map<String, dynamic>> result) => http.Response(
+      jsonEncode(single && result.length == 1 ? result.single : result),
+      200,
+      headers: _utf8,
+    );
+
+    switch (r.method) {
+      case 'POST':
+        final body = jsonDecode(r.body);
+        final incoming = [
+          for (final b in body is List ? body : [body])
+            Map<String, dynamic>.from(b as Map),
+        ];
+        final keys = q['on_conflict']?.split(',');
+        final result = <Map<String, dynamic>>[];
+        for (final row in incoming) {
+          final existing = keys == null
+              ? null
+              : rows
+                    .where((x) => keys.every((k) => '${x[k]}' == '${row[k]}'))
+                    .firstOrNull;
+          if (existing != null) {
+            existing.addAll(row);
+            result.add(existing);
+            continue;
+          }
+          final made = {
+            if (table != 'course_assignments') 'id': 'new-$table-${_ids++}',
+            if (table == 'routines') 'is_published': false,
+            ...row,
+          };
+          rows.add(made);
+          result.add(made);
+        }
+        return out(result);
+      case 'PATCH':
+        final changes = Map<String, dynamic>.from(jsonDecode(r.body) as Map);
+        final hit = rows.where((x) => _matches(x, q)).toList();
+        for (final x in hit) {
+          x.addAll(changes);
+        }
+        return out(hit);
+      case 'DELETE':
+        final hit = rows.where((x) => _matches(x, q)).toList();
+        rows.removeWhere(hit.contains);
+        return out(hit);
+    }
+    return http.Response('{}', 405);
+  }
+
+  /// Storage: upload, signed link, remove.
+  http.Response _storage(http.Request r) {
+    final path = r.url.path.replaceFirst('/storage/v1/', '');
+    if (r.method == 'POST' && path.startsWith('object/sign/')) {
+      return http.Response(jsonEncode({'signedURL': '/$path?token=test'}), 200);
+    }
+    if ((r.method == 'POST' || r.method == 'PUT') &&
+        path.startsWith('object/')) {
+      final key = path.substring('object/'.length);
+      files[key] = r.bodyBytes;
+      return http.Response(jsonEncode({'Key': key}), 200);
+    }
+    if (r.method == 'DELETE' && path.startsWith('object/')) {
+      final bucket = path.substring('object/'.length);
+      final prefixes = (jsonDecode(r.body) as Map)['prefixes'] as List;
+      for (final p in prefixes) {
+        files.remove('$bucket/$p');
+      }
+      return http.Response('[]', 200);
+    }
+    return http.Response('{}', 404);
   }
 }

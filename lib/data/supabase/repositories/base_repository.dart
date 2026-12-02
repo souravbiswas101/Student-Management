@@ -132,7 +132,12 @@ abstract class SupabaseTable<T> {
       ),
       '23514' when message.contains('violates check constraint') =>
         const ValidationException('Some of these values are not allowed.'),
-      '23514' || '22P02' || '22007' || '22008' => ValidationException(message),
+      // Routine clashes and other rule messages from the database's triggers.
+      '23514' ||
+      '23P01' ||
+      '22P02' ||
+      '22007' ||
+      '22008' => ValidationException(message),
       '42501'
           when message.contains('row-level security') ||
               message.contains('permission denied') =>

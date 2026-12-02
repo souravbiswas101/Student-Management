@@ -25,6 +25,8 @@ class Routes {
   static const labArea = '/lab';
   static const labDashboard = '/lab/dashboard';
   static const labCourses = '/lab/courses';
+  static String labCourse(String id) => '$labCourses/$id';
+  static String labCoursePdf(String id) => '${labCourse(id)}/pdf';
   static const labRoutines = '/lab/routines';
   static const labNotices = '/lab/notices';
   static const labMore = '/lab/more';

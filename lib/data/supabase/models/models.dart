@@ -537,6 +537,8 @@ class Notice {
     'category': category,
     'is_pinned': isPinned,
     'attachment_path': attachmentPath,
-    'published_at': publishedAt?.toUtc().toIso8601String(),
+    'published_at': publishedAt == null
+        ? null
+        : dhakaToUtc(publishedAt!).toIso8601String(),
   }..putIfNotNull('id', id);
 }

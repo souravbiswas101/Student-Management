@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:student_management_app/app_v2/core/formatting.dart';
 import 'package:student_management_app/app_v2/core/json_cache.dart';
@@ -536,23 +537,57 @@ void main() {
       expect(h.location, Routes.studentDepartment);
     });
 
-    testWidgets('routines tab → routine grouped Saturday first', (
+    testWidgets('routines tab: own semester, now/next, week, exams', (
       tester,
     ) async {
+      // Sunday 09:15 Dhaka: CSE 3101 (09:00–10:30) is running.
       final h = await _student(tester);
       await _tab(h, 'Department');
       await tester.tap(find.widgetWithText(Tab, 'Routines'));
       await h.settle();
-      expect(find.text('Class routine'), findsOneWidget);
-      expect(find.text('Mid-term exam'), findsOneWidget);
 
-      await tester.tap(find.text('Class routine'));
-      await h.settle();
-      expect(h.location, '${Routes.studentDepartment}/routine/r-class');
-      expect(_appBarTitle(tester), 'Class routine | CSE · 5th semester');
-      final days = ['SATURDAY', 'SUNDAY', 'MONDAY', 'WEDNESDAY'];
+      // Defaults to the student's own semester.
+      final own = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, '5th (yours)'),
+      );
+      expect(own.selected, isTrue);
+
+      // Now / Next: nothing later on Sunday → Monday's lab is next.
+      expect(find.text('CSE 3101 · Operating Systems'), findsWidgets);
+      expect(
+        find.textContaining('Tomorrow · 2:00 – 5:00 PM · Systems Lab'),
+        findsOneWidget,
+      );
+
+      // Week: Saturday first, today marked; no edit buttons anywhere.
+      final days = ['Saturday', 'Sunday', 'Monday', 'Wednesday'];
       final ys = [for (final d in days) tester.getTopLeft(find.text(d)).dy];
       expect([...ys]..sort(), ys);
+      expect(find.widgetWithText(StatusBadge, 'Today'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byIcon(LucideIcons.pencil), findsNothing);
+      expect(find.byIcon(LucideIcons.trash2), findsNothing);
+
+      // Upcoming exams with a countdown.
+      await tester.scrollUntilVisible(
+        find.text('in 7 days'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(
+        find.textContaining('Mid-term exam · Sun, 13 Dec'),
+        findsOneWidget,
+      );
+
+      // Another semester: nothing published.
+      await tester.scrollUntilVisible(
+        find.widgetWithText(ChoiceChip, '1st'),
+        -200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.widgetWithText(ChoiceChip, '1st'));
+      await h.settle();
+      expect(find.textContaining('not published yet'), findsOneWidget);
     });
 
     testWidgets('teachers and notices tabs', (tester) async {

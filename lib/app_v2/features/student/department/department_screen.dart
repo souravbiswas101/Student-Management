@@ -12,6 +12,7 @@ import '../../../routes.dart';
 import '../../auth/auth_controller.dart';
 import '../../shared/app_bar_title.dart';
 import 'department_data.dart';
+import 'student_routine_view.dart';
 
 /// Builds a list body from an [AsyncValue] with the usual loading / error /
 /// empty states.
@@ -145,7 +146,7 @@ class DepartmentScreen extends ConsumerWidget {
         body: TabBarView(
           children: [
             _SemestersTab(departmentId, basePath),
-            _RoutinesTab(departmentId, basePath),
+            StudentRoutineView(departmentId: departmentId),
             _NoticesTab(departmentId, basePath),
             _TeachersTab(departmentId, basePath),
           ],
@@ -216,73 +217,6 @@ class _SemestersTab extends ConsumerWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _RoutinesTab extends ConsumerWidget {
-  const _RoutinesTab(this.deptId, this.basePath);
-
-  final String deptId;
-  final String basePath;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final routines = ref.watch(publishedRoutinesProvider(deptId));
-    final semesters = ref.watch(semestersProvider(deptId)).value ?? const [];
-    final session = ref.watch(currentSessionProvider).value;
-    final numberOf = {for (final s in semesters) s.id: s.number};
-
-    return asyncList(
-      routines,
-      onRetry: () => ref.invalidate(publishedRoutinesProvider(deptId)),
-      empty: EmptyState(
-        icon: LucideIcons.calendarDays,
-        title: 'No published routines',
-        message: session == null
-            ? 'No academic session is running.'
-            : 'Routines for ${session.name} will appear here once published.',
-      ),
-      builder: (list) {
-        final sorted = [...list]
-          ..sort((a, b) {
-            final n = (numberOf[a.semesterId] ?? 0).compareTo(
-              numberOf[b.semesterId] ?? 0,
-            );
-            return n != 0 ? n : a.type.index.compareTo(b.type.index);
-          });
-        return ListView(
-          padding: const EdgeInsets.all(AppSpace.screen),
-          children: [
-            if (session != null)
-              SectionHeader(
-                title: session.name,
-                count: sorted.length,
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpace.xxs,
-                  0,
-                  0,
-                  AppSpace.xs,
-                ),
-              ),
-            AppTileGroup(
-              children: [
-                for (final r in sorted)
-                  AppNavTile(
-                    icon: r.type.isExam
-                        ? LucideIcons.clipboardList
-                        : LucideIcons.calendarDays,
-                    title: r.type.label,
-                    subtitle: numberOf[r.semesterId] == null
-                        ? null
-                        : '${ordinal(numberOf[r.semesterId]!)} semester',
-                    onTap: () => context.go('$basePath/routine/${r.id}'),
-                  ),
-              ],
-            ),
-          ],
-        );
-      },
     );
   }
 }

@@ -315,6 +315,18 @@ class SyllabusRepository extends CrudRepository<Syllabus> {
     );
   }
 
+  /// Removes the PDF file; the syllabus row goes too when it has no text.
+  Future<Syllabus?> removePdf(Syllabus syllabus) async {
+    final path = syllabus.pdfPath;
+    if (path != null) await files.remove(FileBucket.syllabus, path);
+    final content = syllabus.content?.trim() ?? '';
+    if (content.isEmpty) {
+      await deleteRows({'course_id': syllabus.courseId});
+      return null;
+    }
+    return save(Syllabus(courseId: syllabus.courseId, content: content));
+  }
+
   Future<String> pdfUrl(Syllabus syllabus) {
     final path = syllabus.pdfPath;
     if (path == null) throw ArgumentError('This syllabus has no PDF');

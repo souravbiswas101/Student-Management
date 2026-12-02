@@ -56,9 +56,8 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
       // Logged out: back to the start page.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        Navigator.of(
-          context,
-        ).pushNamedAndRemoveUntil(AppRoutes.roleSelect, (_) => false);
+        Navigator.of(context)
+            .pushNamedAndRemoveUntil(AppRoutes.roleSelect, (_) => false);
       });
     }
     return Scaffold(

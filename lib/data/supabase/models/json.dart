@@ -3,8 +3,42 @@ library;
 
 typedef Json = Map<String, dynamic>;
 
+/// Bangladesh has no daylight saving: always UTC+6.
+const dhakaOffset = Duration(hours: 6);
+
+/// The wall-clock time in Dhaka at [instant], whatever the phone's time
+/// zone. The result is a plain (non-UTC) DateTime: use its fields
+/// (weekday, hour, day) for "today" and "now".
+DateTime toDhaka(DateTime instant) {
+  final t = instant.toUtc().add(dhakaOffset);
+  return DateTime(
+    t.year,
+    t.month,
+    t.day,
+    t.hour,
+    t.minute,
+    t.second,
+    t.millisecond,
+  );
+}
+
+/// Inverse of [toDhaka]: a Dhaka wall-clock time → the UTC instant.
+DateTime dhakaToUtc(DateTime wall) => DateTime.utc(
+  wall.year,
+  wall.month,
+  wall.day,
+  wall.hour,
+  wall.minute,
+  wall.second,
+  wall.millisecond,
+).subtract(dhakaOffset);
+
+/// "Now" as Dhaka wall-clock time.
+DateTime dhakaNow() => toDhaka(DateTime.now());
+
+/// timestamptz → Dhaka wall-clock time.
 DateTime? parseTimestamp(Object? v) =>
-    v == null ? null : DateTime.parse(v as String).toLocal();
+    v == null ? null : toDhaka(DateTime.parse(v as String));
 
 /// `date` column ("2026-12-13") → local midnight.
 DateTime? parseDate(Object? v) {

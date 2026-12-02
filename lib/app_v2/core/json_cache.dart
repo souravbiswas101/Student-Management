@@ -32,7 +32,7 @@ class SharedPrefsJsonCache implements JsonCache {
       final j = jsonDecode(raw) as Json;
       return CachedJson(
         j['data'] as Json,
-        DateTime.parse(j['saved_at'] as String),
+        toDhaka(DateTime.parse(j['saved_at'] as String)),
       );
     } catch (_) {
       return null;
@@ -42,7 +42,10 @@ class SharedPrefsJsonCache implements JsonCache {
   @override
   Future<void> write(String key, Json data) => _prefs.setString(
     '$_prefix$key',
-    jsonEncode({'data': data, 'saved_at': DateTime.now().toIso8601String()}),
+    jsonEncode({
+      'data': data,
+      'saved_at': DateTime.now().toUtc().toIso8601String(),
+    }),
   );
 
   @override

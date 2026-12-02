@@ -507,4 +507,159 @@ await test('teacher page: courses this session, duties only when published', asy
     [['2026-12-13', 'Room 401', 'CSE 3101', 'Chief invigilator']]);
 });
 
+// --- Routine clashes (as the CSE lab admin) --------------------------------
+// Seed: CSE 5th semester class routine (Fall 2026), e.g. CSE 3101 Sunday
+// 09:00–10:30 in Room 301, taught by Dr. Tanvir Ahmed.
+const FALL = '5e000000-0000-4000-8000-000000000002';
+const CLASS_S5 = 'f0000000-0000-4000-8000-000000000001';
+const MID_S5 = 'f0000000-0000-4000-8000-000000000002';
+
+/** As the lab admin: a draft class routine for CSE 3rd semester. */
+async function sem3Routine(q) {
+  const [s] = await q(`select id from semesters where department_id = $1 and number = 3`, [DEPT.CSE]);
+  const [r] = await q(`insert into routines (department_id, semester_id, session_id, type)
+                       values ($1, $2, $3, 'class') returning id`, [DEPT.CSE, s.id, FALL]);
+  const [c] = await q(`select id from courses where semester_id = $1 and code = 'CSE 2101'`, [s.id]);
+  return { routine: r.id, course: c.id };
+}
+const courseId = async (q, code, sem = 5) => (await q(
+  `select c.id from courses c join semesters s on s.id = c.semester_id
+   where s.department_id = $1 and s.number = $2 and c.code = $3`, [DEPT.CSE, sem, code]))[0].id;
+const entry = (q, routine, course, day, start, end, room) => q(
+  `insert into routine_entries (routine_id, course_id, day_of_week, start_time, end_time, room)
+   values ($1, $2, $3, $4, $5, $6) returning id`, [routine, course, day, start, end, room]);
+
+async function clashMessage(fn) {
+  try {
+    await as('lab', fn);
+  } catch (e) {
+    return e.message;
+  }
+  return null;
+}
+
+await test('clash: same room, other semester', async () => {
+  const msg = await clashMessage(async (q) => {
+    const { routine, course } = await sem3Routine(q);
+    await entry(q, routine, course, 7, '10:00', '11:00', 'room 301');
+  });
+  assert.equal(msg, 'room 301 is already used by CSE 3101 on Sunday 09:00–10:30.');
+});
+
+await test('clash: same semester at the same time', async () => {
+  const msg = await clashMessage(async (q) =>
+    entry(q, CLASS_S5, await courseId(q, 'CSE 3105'), 7, '10:00', '11:00', 'Room 999'));
+  assert.equal(msg, 'This semester already has CSE 3101 on Sunday 09:00–10:30.');
+});
+
+await test('clash: same teacher in two classes', async () => {
+  const msg = await clashMessage(async (q) => {
+    const { routine, course } = await sem3Routine(q);
+    await q(`insert into course_assignments (course_id, teacher_id, session_id)
+             select $1, id, $2 from teachers where email = 'cse.tanvir@example.edu'`, [course, FALL]);
+    await entry(q, routine, course, 7, '10:00', '11:00', 'Room 999');
+  });
+  assert.equal(msg, 'Dr. Tanvir Ahmed already teaches CSE 3101 on Sunday 09:00–10:30.');
+});
+
+await test('clash: assigning a teacher who is busy then', async () => {
+  const msg = await clashMessage(async (q) => {
+    const { routine, course } = await sem3Routine(q);
+    await entry(q, routine, course, 7, '09:30', '10:00', 'Room 999');
+    await q(`insert into course_assignments (course_id, teacher_id, session_id)
+             select $1, id, $2 from teachers where email = 'cse.tanvir@example.edu'`, [course, FALL]);
+  });
+  assert.equal(msg,
+    'Dr. Tanvir Ahmed already teaches CSE 3101 on Sunday 09:00–10:30 (same time as CSE 2101).');
+});
+
+await test('no clash: back-to-back, other day, or editing itself', async () => {
+  const msg = await clashMessage(async (q) => {
+    const { routine, course } = await sem3Routine(q);
+    await entry(q, routine, course, 7, '10:30', '10:45', 'Room 301'); // touches, no overlap
+    await entry(q, routine, course, 5, '09:00', '10:30', 'Room 301'); // Friday
+    await q(`update routine_entries set room = room where routine_id = $1`, [CLASS_S5]);
+  });
+  assert.equal(msg, null);
+});
+
+await test('exams: no past dates; same semester same date clashes', async () => {
+  const past = await clashMessage(async (q) => q(
+    `insert into routine_entries (routine_id, course_id, exam_date, start_time, end_time, room)
+     values ($1, $2, '2020-01-05', '10:00', '11:30', 'Room 401')`,
+    [MID_S5, await courseId(q, 'CSE 3107')]));
+  assert.equal(past, 'The exam date 05 Jan 2020 has already passed.');
+
+  const same = await clashMessage(async (q) => q(
+    `insert into routine_entries (routine_id, course_id, exam_date, start_time, end_time, room)
+     values ($1, $2, '2026-12-13', '11:00', '12:00', 'Room 999')`,
+    [MID_S5, await courseId(q, 'CSE 3107')]));
+  assert.equal(same, 'This semester already has CSE 3101 on Sun 13 Dec 10:00–11:30.');
+});
+
+await test('lab admin cannot write another department\'s courses or routines', async () => {
+  await fails('lab', `insert into courses (semester_id, code, title, credit)
+    select id, 'EEE 9999', 'X', 3 from semesters where department_id = $1 and number = 1`,
+    [DEPT.EEE], /row-level security/);
+  await fails('lab', `insert into routines (department_id, semester_id, session_id, type)
+    select department_id, id, $2, 'class' from semesters where department_id = $1 and number = 1`,
+    [DEPT.EEE, FALL], /row-level security/);
+  // A CSE routine can't point at an EEE semester either (composite FK).
+  await fails('lab', `insert into routines (department_id, semester_id, session_id, type)
+    select $1, id, $3, 'class' from semesters where department_id = $2 and number = 1`,
+    [DEPT.CSE, DEPT.EEE, FALL], /foreign key|violates/);
+  // Sessions are the central admin's: updates touch nothing.
+  assert.equal(await as('lab', async (q) =>
+    (await q(`update academic_sessions set name = 'X' returning id`)).length), 0);
+});
+
+await test('lab admin: full CRUD on own courses, syllabus, teachers, assignments, routines', async () => {
+  await as('lab', async (q) => {
+    const [sem] = await q(`select id from semesters where department_id = $1 and number = 7`, [DEPT.CSE]);
+    const [c] = await q(`insert into courses (semester_id, code, title, credit, type)
+                         values ($1, 'CSE 4199', 'Special Topic', 3, 'theory') returning id`, [sem.id]);
+    await q(`update courses set title = 'Special Topics' where id = $1`, [c.id]);
+    await q(`insert into syllabus (course_id, content) values ($1, '# Unit 1')`, [c.id]);
+    await q(`update syllabus set pdf_path = $2 where course_id = $1`, [c.id, `${DEPT.CSE}/${c.id}/s.pdf`]);
+    const [t] = await q(`insert into teachers (department_id, name, designation)
+                         values ($1, 'New Teacher', 'Lecturer') returning id`, [DEPT.CSE]);
+    await q(`update teachers set phone = '+880' where id = $1`, [t.id]);
+    await q(`insert into course_assignments (course_id, teacher_id, session_id) values ($1, $2, $3)`,
+      [c.id, t.id, FALL]);
+    const [r] = await q(`insert into routines (department_id, semester_id, session_id, type)
+                         values ($1, $2, $3, 'final') returning id`, [DEPT.CSE, sem.id, FALL]);
+    const [e] = await q(`insert into routine_entries (routine_id, course_id, exam_date, start_time, end_time, room)
+                         values ($1, $2, '2027-06-01', '10:00', '13:00', 'Hall 1') returning id`, [r.id, c.id]);
+    await q(`update routine_entries set room = 'Hall 2' where id = $1`, [e.id]);
+    await q(`update routines set is_published = true where id = $1`, [r.id]);
+    await q(`insert into storage.objects (bucket_id, name) values ('syllabus', $1)`, [`${DEPT.CSE}/${c.id}/s.pdf`]);
+    await q(`delete from routine_entries where id = $1`, [e.id]);
+    await q(`delete from course_assignments where course_id = $1`, [c.id]);
+    await q(`delete from teachers where id = $1`, [t.id]);
+    const gone = await q(`delete from courses where id = $1 returning id`, [c.id]);
+    assert.equal(gone.length, 1);
+  });
+});
+
+await test('student can write none of the routine tables', async () => {
+  for (const stmt of [
+    `insert into routines (department_id, semester_id, session_id, type)
+       select department_id, id, '${FALL}', 'final' from semesters where department_id = '${DEPT.CSE}' and number = 7`,
+    `insert into routine_entries (routine_id, course_id, day_of_week, start_time, end_time)
+       select '${CLASS_S5}', id, 5, '09:00', '10:00' from courses where code = 'CSE 3101' limit 1`,
+    `insert into course_assignments (course_id, teacher_id, session_id)
+       select c.id, t.id, '${FALL}' from courses c, teachers t where c.code = 'CSE 3103' and t.email = 'cse.sadia@example.edu' limit 1`,
+    `insert into syllabus (course_id, content) select id, 'x' from courses where code = 'CSE 3103' limit 1`,
+  ]) {
+    await fails('student', stmt, [], /row-level security/);
+  }
+  for (const stmt of [
+    `update routines set is_published = false`,
+    `delete from routine_entries`,
+    `update courses set credit = 1`,
+  ]) {
+    assert.equal(await as('student', async (q) => (await q(`${stmt} returning 1`)).length), 0, stmt);
+  }
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

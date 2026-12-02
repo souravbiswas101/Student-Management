@@ -14,6 +14,10 @@ import 'features/central_admin/dashboard/central_dashboard_screen.dart';
 import 'features/central_admin/departments/department_detail_screen.dart';
 import 'features/central_admin/departments/departments_screen.dart';
 import 'features/lab_admin/lab_admin_shell.dart';
+import 'features/lab_admin/lab_courses_screen.dart';
+import 'features/lab_admin/lab_dashboard_screen.dart';
+import 'features/lab_admin/lab_more_screens.dart';
+import 'features/lab_admin/lab_routines_screen.dart';
 import 'features/shared/profile_screen.dart';
 import 'features/shared/role_shell.dart';
 import 'features/shared/notice_detail_screen.dart';
@@ -244,30 +248,28 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => LabAdminShell(shell: shell),
         branches: [
-          _tab(
-            Routes.labDashboard,
-            _todo(
-              'Dashboard',
-              LucideIcons.layoutDashboard,
-              'Your department at a glance.',
-            ),
-          ),
+          _tab(Routes.labDashboard, const LabDashboardScreen()),
           _tab(
             Routes.labCourses,
-            _todo(
-              'Courses',
-              LucideIcons.bookOpen,
-              'Courses and syllabus by semester.',
-            ),
+            const LabCoursesScreen(),
+            routes: [
+              GoRoute(
+                path: ':courseId',
+                builder: (_, state) => LabCourseScreen(
+                  courseId: state.pathParameters['courseId']!,
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'pdf',
+                    builder: (_, state) => SyllabusPdfScreen(
+                      courseId: state.pathParameters['courseId']!,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          _tab(
-            Routes.labRoutines,
-            _todo(
-              'Routines',
-              LucideIcons.calendarDays,
-              'Class, mid-term and final routines.',
-            ),
-          ),
+          _tab(Routes.labRoutines, const LabRoutinesScreen()),
           _tab(
             Routes.labNotices,
             _todo(
@@ -280,22 +282,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             Routes.labMore,
             const LabMoreScreen(),
             routes: [
-              _sub(
-                'teachers',
-                _todo(
-                  'Teachers',
-                  LucideIcons.users,
-                  'Teachers of your department.',
-                ),
-              ),
-              _sub(
-                'course-assignment',
-                _todo(
-                  'Course Assignment',
-                  LucideIcons.userCheck,
-                  'Who teaches which course this session.',
-                ),
-              ),
+              _sub('teachers', const LabTeachersScreen()),
+              _sub('course-assignment', const LabCourseAssignmentScreen()),
               _sub(
                 'exam-duty',
                 _todo(
@@ -304,14 +292,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   'Invigilation duties for exams.',
                 ),
               ),
-              _sub(
-                'session',
-                _todo(
-                  'Session',
-                  LucideIcons.calendarRange,
-                  'Academic sessions.',
-                ),
-              ),
+              _sub('session', const LabSessionScreen()),
               _sub('profile', const ProfileScreen()),
             ],
           ),
