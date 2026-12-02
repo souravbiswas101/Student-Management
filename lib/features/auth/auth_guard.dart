@@ -71,7 +71,8 @@ Future<void> confirmLogout(BuildContext context) async {
   await context.read<AuthProvider>().logout();
 }
 
-/// The app bar's logout: icon + short label, the same on every screen.
+/// The app bar's logout: a small outlined button (icon + "Log out"),
+/// the same on every screen.
 class LogoutButton extends StatelessWidget {
   const LogoutButton({super.key, this.onPressed});
 
@@ -81,17 +82,30 @@ class LogoutButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: AppSpace.xxs),
-      child: Tooltip(
-        message: 'Log out',
-        child: TextButton.icon(
-          onPressed: onPressed ?? () => confirmLogout(context),
-          style: TextButton.styleFrom(
-            foregroundColor: AppPalette.textMuted,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+      padding: const EdgeInsets.only(left: AppSpace.xxs, right: AppSpace.sm),
+      child: Center(
+        child: Tooltip(
+          message: 'Log out',
+          child: OutlinedButton.icon(
+            onPressed: onPressed ?? () => confirmLogout(context),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppPalette.text,
+              backgroundColor: AppPalette.surface,
+              side: const BorderSide(color: AppPalette.borderStrong),
+              shape: const RoundedRectangleBorder(borderRadius: AppRadius.card),
+              // Looks compact (36px) but keeps a 48px touch area.
+              minimumSize: const Size(0, 36),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+              textStyle: AppType.label.copyWith(fontWeight: FontWeight.w600),
+            ),
+            icon: const Icon(
+              LucideIcons.logOut,
+              size: AppSizes.iconSmall,
+              color: AppPalette.danger,
+            ),
+            label: const Text('Log out'),
           ),
-          icon: const Icon(LucideIcons.logOut, size: AppSizes.iconSmall),
-          label: const Text('Log out'),
         ),
       ),
     );
